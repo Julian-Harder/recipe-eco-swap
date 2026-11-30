@@ -21,9 +21,12 @@ from score import score_recipe  # noqa: E402
 from swaps import load_swaps, suggest_swaps  # noqa: E402
 
 SKIP = "skip"
-BAR_COLOR = "#2a78d6"  # one series, one hue
+BAR_COLOR = "#265743"
+EDITORIAL_STYLES = Path(__file__).with_name("editorial.css")
+INGREDIENT_COLUMNS = [3, 6, 1.8]
 
 st.set_page_config(page_title="Recipe Eco-Score", page_icon="🌱", layout="wide")
+st.html(EDITORIAL_STYLES)
 
 
 @st.cache_resource(show_spinner="Loading the food model (the first run downloads ~440 MB)…")
@@ -38,32 +41,33 @@ foods, categories, swaps, matcher, keyword = load_everything()
 with st.sidebar:
     st.header("How it works")
     st.markdown(
-        "1. Each line is split into amount and ingredient.\n"
-        "2. An embedding model finds the 5 closest of 1,615 Agribalyse ingredients.\n"
-        "3. You confirm or correct the match.\n"
-        "4. Weight × Agribalyse kg CO2e per kg gives the footprint.\n"
-        "5. Swaps: hand-picked ones that fit the dish, plus similar lower-impact foods found by the model."
+        "Check ingredient matches.\n\n"
+        "See the carbon footprint.\n\n"
+        "Find lower-impact swaps."
     )
-    st.markdown(
-        f"**Matcher:** `{matcher.model_name}`. It picks a food on its own when its score is "
-        f"≥ {matcher.threshold:.2f}; below that it asks you.\n\n"
-        "**Dev set (48 lines):** right food 85% of the time, in the top 5 100% of the time "
-        "(keyword baseline: 46%). Synonyms and typos are normalized first (aubergine → eggplant, "
-        "chiken → chicken)."
-    )
-    st.caption("Data: Agribalyse (ADEME/INRAE), CIQUAL calories (ANSES, via Open Food Facts). "
-               "Results are estimates per food category, not measurements of a specific product.")
+    with st.expander("Matching and data"):
+        st.markdown(
+            f"**Matcher:** `{matcher.model_name}` ranks 1,615 Agribalyse foods. It preselects a match when its "
+            f"score is ≥ {matcher.threshold:.2f}; below that, you choose.\n\n"
+            "**Dev set (48 lines):** right food 85% of the time, in the top 5 100% of the time "
+            "(keyword baseline: 46%). Synonyms and typos are normalized first.\n\n"
+            "**Footprint:** ingredient weight × its Agribalyse emissions factor. Swaps come from curated "
+            "rules and similar lower-impact foods found by the model."
+        )
+        st.caption("Data: Agribalyse (ADEME/INRAE), CIQUAL calories (ANSES, via Open Food Facts). "
+                   "Results are estimates per food category, not measurements of a specific product.")
     with st.expander("For the team"):
         st.caption("Download the feedback after every test session: the hosted app's disk is wiped "
                    "when it restarts.")
         st.download_button("Download feedback (CSV)", read_feedback() or "no feedback yet\n",
                            file_name="feedback.csv", mime="text/csv")
 
-st.title("Recipe Eco-Score & Swap Assistant")
-st.caption("Paste a recipe with one ingredient per line, check the matches, then see the footprint and lower-impact swaps.")
+with st.container(key="editorial-header", gap="small"):
+    st.title("Recipe Eco-Score & Swap Assistant")
+    st.markdown("Check your recipe’s footprint and find lower-impact swaps.")
 
-left, right = st.columns([3, 1])
-recipe = left.text_area("Recipe", SAMPLE_RECIPE, height=230)
+left, right = st.columns([4, 1])
+recipe = left.text_area("Recipe", SAMPLE_RECIPE, height=230, help="Use one line per ingredient.")
 servings = right.number_input("Servings", min_value=1, max_value=50, value=4)
 lines = [line.strip() for line in recipe.splitlines() if line.strip()]
 if not lines:
@@ -71,12 +75,13 @@ if not lines:
     st.stop()
 
 # 1. Ingredient matching, with a top-5 dropdown per line
-st.subheader("1. Check the ingredients")
-st.caption("The model's best guess is preselected when it is confident. Lines marked "
-           ":orange[please pick] need your choice. Fix the grams if the amount was misread.")
-head = st.columns([3, 6, 1.4])
+st.subheader("Check the ingredients")
+st.caption("Each match shows the food, kg CO₂e per kg, and the match score. Choose a food for lines marked "
+           ":orange[please pick] and correct the grams as needed.")
+ingredient_grid = st.container(key="ingredient-grid", gap=None)
+head = ingredient_grid.columns(INGREDIENT_COLUMNS)
 head[0].markdown("**Recipe line**")
-head[1].markdown("**Matched food** (top 5 · kg CO2e per kg · match score)")
+head[1].markdown("**Matched food**")
 head[2].markdown("**Grams**")
 
 matched = []
@@ -89,7 +94,7 @@ for i, line in enumerate(lines):
     labels[SKIP] = "Skip this ingredient (none of these)"
     scores = dict(candidates)
 
-    col_line, col_food, col_grams = st.columns([3, 6, 1.4])
+    col_line, col_food, col_grams = ingredient_grid.columns(INGREDIENT_COLUMNS, vertical_alignment="center")
     col_line.markdown(f"{line}" + ("" if confident else "  \n:orange[please pick]"))
     choice = col_food.selectbox(
         f"Food for {line}", list(labels), index=0 if confident else None, format_func=labels.get,
@@ -118,31 +123,36 @@ counted = scored.dropna(subset=["kg_co2e"]).sort_values("kg_co2e", ascending=Fal
 suggestions = suggest_swaps(counted, swaps, categories, recipe_text=recipe, foods=foods, similar=matcher.similar_foods)
 
 # 2. Footprint
-st.subheader("2. Footprint")
+st.subheader("Footprint")
 best_saving = {}
 for s in suggestions:
     best_saving[s["line"]] = max(best_saving.get(s["line"], 0.0), s["kg_co2e_saved"])
 with_swaps = total - sum(best_saving.values())
-m1, m2, m3 = st.columns(3)
-m1.metric("Whole recipe, kg CO2e", f"≈ {total:.1f}")
-m2.metric("Per serving, kg CO2e", f"≈ {total / servings:.2f}")
-m3.metric("With best swaps, kg CO2e", f"≈ {with_swaps:.1f}",
-          delta=f"-{total - with_swaps:.1f} kg" if total > with_swaps else None, delta_color="inverse",
-          help="If you make the biggest-saving swap for each ingredient below.")
+with st.container(key="footprint-metrics"):
+    m1, m2, m3 = st.columns(3, gap=None)
+    m1.metric("Whole recipe", f"≈ {total:.1f} kg CO₂e")
+    m2.metric("Per serving", f"≈ {total / servings:.2f} kg CO₂e")
+    with m3.container(key="swap-estimate"):
+        st.metric("With best swaps", f"≈ {with_swaps:.1f} kg CO₂e",
+                  delta=f"-{total - with_swaps:.1f} kg" if total > with_swaps else None, delta_color="inverse",
+                  help="If you make the biggest-saving swap for each ingredient below.")
 
 if len(counted):
     chart = (
         alt.Chart(counted)
-        .mark_bar(color=BAR_COLOR, cornerRadiusEnd=4, size=16)
+        .mark_bar(color=BAR_COLOR, size=16)
         .encode(
-            x=alt.X("kg_co2e:Q", title="kg CO2e"),
+            x=alt.X("kg_co2e:Q", title="kg CO₂e"),
             y=alt.Y("line:N", sort="-x", title=None),
             tooltip=[alt.Tooltip("line:N", title="Recipe line"),
                      alt.Tooltip("food:N", title="Matched food"),
                      alt.Tooltip("kg_co2e:Q", title="kg CO2e", format=".2f"),
                      alt.Tooltip("share:Q", title="Share of total", format=".0%")])
         .properties(height=max(120, 30 * len(counted)))
-        .configure_axis(gridOpacity=0.3, domain=False)
+        .configure_axis(labelFont="Times New Roman", titleFont="Times New Roman", labelFontSize=14,
+                        titleFontSize=15, labelColor="#4F453F", titleColor="#4F453F", gridOpacity=0.3, domain=False)
+        .configure_axisY(labelLimit=185, labelOverlap=False)
+        .configure_view(stroke=None)
     )
     st.altair_chart(chart)
     with st.expander("Table view"):
@@ -160,18 +170,20 @@ if len(not_counted):
         f"**{r['line']}** ({r['reason'] or 'no CO2 value'})" for _, r in not_counted.iterrows()))
 
 # 3. Swaps
-st.subheader("3. Lower-impact swaps")
-if not suggestions:
-    st.write("No curated swaps for these ingredients yet.")
-for s in suggestions:
-    note = f" *{s['notes']}*" if isinstance(s["notes"], str) and s["notes"] else ""
-    tag = " :blue[AI suggestion]" if s.get("source") == "ai" else ""
-    st.markdown(f"- **{s['line']}**: {s['from']} → **{s['to']}**{tag} saves ≈ {s['kg_co2e_saved']:.1f} kg CO2e "
-                f"({s['kg_co2e_before']:.1f} → {s['kg_co2e_after']:.1f}). {s['reason']}.{note}")
-st.caption("Savings assume the same weight of the replacement, which is a simplification (see each swap's note).")
+st.subheader("Lower-impact swaps")
+if suggestions:
+    with st.container(key="swap-panel"):
+        for s in suggestions:
+            note = f" *{s['notes']}*" if isinstance(s["notes"], str) and s["notes"] else ""
+            tag = " · AI suggestion" if s.get("source") == "ai" else ""
+            st.markdown(f"**{s['from']} → {s['to']}**{tag} · **≈ {s['kg_co2e_saved']:.1f} kg CO₂e saved**  \n"
+                        f"{s['line']} ({s['kg_co2e_before']:.1f} → {s['kg_co2e_after']:.1f} kg CO₂e). {s['reason']}.{note}")
+    st.caption("Savings assume the same replacement weight. See each swap’s note for practical amounts.")
+else:
+    st.write("No lower-impact swaps found for these ingredients.")
 
 # 4. A real packaged product from Open Food Facts, compared with our category-level estimate
-st.subheader("4. Check a packaged product (Open Food Facts)")
+st.subheader("Check a packaged product (Open Food Facts)")
 st.caption("Type the barcode of a product you have at home. Open Food Facts contributors link products to an "
            "Agribalyse food; we show their figure next to what our matcher picks from the product's name.")
 barcode = st.text_input("Barcode", placeholder="e.g. 5000159484695", max_chars=14)
@@ -219,7 +231,7 @@ if barcode.strip():
 
 # 5. Feedback from testers (level 4: someone outside the team used it, feedback is logged)
 st.divider()
-st.subheader("5. Tell us what you think")
+st.subheader("Tell us what you think")
 st.caption("You are testing a student prototype (ESADE, Group 8). Your answers help us improve it.")
 with st.form("feedback", clear_on_submit=True):
     useful = st.radio("Would this help you choose lower-impact ingredients?", ["yes", "maybe", "no"],

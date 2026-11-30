@@ -1,0 +1,76 @@
+/* Extend the Streamlit theme for the app's editorial sections. */
+:root {
+    --editorial-rule: #c7b4a8;
+    --editorial-ink: #262521;
+    --editorial-pine: #265743;
+    --editorial-sage: #e7eee5;
+}
+
+[data-testid="stMainBlockContainer"] {
+    max-width: 90rem;
+    padding: 4rem clamp(1rem, 3vw, 2.75rem) 4rem;
+}
+
+.st-key-editorial-header {
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--editorial-ink);
+}
+
+.st-key-editorial-header h1 {
+    font-size: clamp(2rem, 3.4vw, 3.2rem);
+    line-height: 1.08;
+    padding-bottom: 0.15rem;
+}
+
+.st-key-ingredient-grid {
+    border-top: 1px solid var(--editorial-rule);
+}
+
+.st-key-ingredient-grid [data-testid="stHorizontalBlock"] {
+    border-bottom: 1px solid var(--editorial-rule);
+    padding: 0.38rem 0;
+}
+
+.st-key-footprint-metrics {
+    border-block: 1px solid var(--editorial-rule);
+    container-type: inline-size;
+}
+
+.st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
+    border-inline-start: 1px solid var(--editorial-rule);
+}
+
+.st-key-footprint-metrics [data-testid="stMetric"] {
+    padding: 0.7rem 0.85rem;
+}
+
+.st-key-footprint-metrics [data-testid="stMetricValue"] {
+    font-size: clamp(1.2rem, 4cqi, 1.9rem);
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+.st-key-footprint-metrics [data-testid="stMetricValue"] p {
+    white-space: normal;
+}
+
+.st-key-swap-estimate,
+.st-key-swap-panel {
+    background: var(--editorial-sage);
+}
+
+.st-key-swap-estimate [data-testid="stMetricValue"],
+.st-key-swap-panel strong {
+    color: var(--editorial-pine);
+}
+
+.st-key-swap-panel {
+    padding: 0.75rem 1rem;
+    border-block: 1px solid var(--editorial-rule);
+}
+
+@media (max-width: 640px) {
+    .st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
+        border-inline-start: 0;
+        border-top: 1px solid var(--editorial-rule);
+    }
+}
