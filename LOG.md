@@ -4,6 +4,44 @@ Newest entries first. Each entry says what we believed, what we chose, and why.
 
 ---
 
+## 2026-12-02: Live barcode scanning in Find & Scan
+
+### Decision
+Find & Scan can fill the barcode box without typing:
+- **Scan with the camera**: a live view of the back camera; the barcode is read from the video by itself, no photo to
+  take. A small Streamlit component (`src/components/barcode_scanner/`, plain HTML and JavaScript, no build step)
+  runs **QuaggaJS 0.12.1** in the browser (MIT, vendored with its licence) and sends the code to the app. A code is
+  sent only when the same code, with a correct check digit, is read twice among the last five reads; then the
+  scanner pauses until "Scan another". The app checks the check digit again before using it.
+- **Or upload a photo of the barcode**: read on the server with OpenCV (`src/barcode_scan.py`), for a photo you
+  already have or when the camera is not available.
+- The code goes into the barcode box, so the lookup is the one already tested. The product view also shows Open Food
+  Facts' Nutri-Score.
+
+### What we tried first, and why we changed
+- **Taking a photo with Streamlit's camera input** worked but was not what users expect from a scanner.
+- **html5-qrcode** (the most used browser scanning library) read clean barcodes but **none of 30 test frames** with a
+  darker area beside the label, which is normal on real packaging: its decoder fails whenever the row through the
+  barcode has dark parts left or right of the label, even far away (dark areas above and below are fine). Whitening
+  the image around the bars helped (9 of 14 frames) but was fragile.
+- **QuaggaJS** first locates the barcode in the frame: **25 of the same 30 frames read, all 25 correct**, none wrong.
+  In live use it gets about 10 frames a second, so a missed frame only costs a fraction of a second.
+- For uploaded photos, OpenCV's barcode detector (`opencv-python-headless`, no system libraries): it can miss a
+  barcode in a very sharp image and find it once blurred, so each photo is tried in a few variants (sizes, light
+  blur, quarter turn). 30 of 30 generated phone photos read, about 0.2 s each.
+
+### Checks
+- Live scanner in headless Chrome with a fake camera playing generated videos (`tests/test_live_scanner.py`):
+  a moving, tilted barcode read 0.5 s after it appears; on a dark background in 0.5 s; a small EAN-8 in 1 s;
+  "Scan another" sends a second read; a video without a barcode sends nothing; a refused camera gives a message.
+- 35 new tests in all (check digits, photos, live scanner). The app was run with stand-ins for Streamlit, the matcher
+  and Open Food Facts: a live read fills the box and shows the product; a code with a wrong check digit is ignored.
+- **Not yet tried on a phone with real packaging.** Real labels are curved and shiny; try 10 products and write the
+  share read here. QuaggaJS is no longer maintained (last release 2019); its successor Quagga2 publishes no built
+  file on GitHub, which is where we could get it from.
+
+---
+
 ## 2026-12-02: EcoSwap recipe workspace
 
 Built on Justin’s editorial theme, Marc and Ian’s footprint pipeline, and Luuk’s recipe, nutrition and barcode

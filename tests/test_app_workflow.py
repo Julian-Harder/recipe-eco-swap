@@ -75,3 +75,45 @@ def test_discover_import_edit_and_reopen(monkeypatch, tmp_path):
     click("Open recipe")
     assert app.session_state.recipe["rows"][0]["grams"] == 800.0
     assert any(widget.value == 800.0 for widget in app.number_input if widget.label == "Grams")
+
+
+def test_live_barcode_preserves_manual_lookup_on_reruns(monkeypatch):
+    pytest.importorskip("streamlit")
+    pytest.importorskip("altair")
+    from streamlit.testing.v1 import AppTest
+
+    import off_api
+    import scan_ui
+
+    looked_up = []
+    camera_event = {"code": "3017620422004", "at": 100, "format": "ean_13"}
+
+    def get_product(code):
+        looked_up.append(code)
+        return {"code": code, "product_name": f"Test product {code}"}
+
+    monkeypatch.setattr(scan_ui, "_live_scanner", lambda **kwargs: camera_event)
+    monkeypatch.setattr(off_api, "get_product", get_product)
+    app = AppTest.from_file(str(ROOT / "src" / "app.py"), default_timeout=15)
+    app.session_state["next_page"] = "Find & Scan"
+    app.run()
+    app.radio(key="find_mode").set_value("Product barcode").run()
+    source = next(widget for widget in app.radio if widget.label == "Barcode source")
+    source.set_value("Live camera").run()
+    assert not app.exception and not looked_up
+
+    camera_event.update(code="3017620422003", at=101)
+    app.run()
+    assert not app.exception and looked_up[-1] == "3017620422003"
+    assert app.text_input(key="product_scan_manual").value == "3017620422003"
+
+    app.text_input(key="product_scan_manual").set_value("96385074")
+    next(button for button in app.button if button.label == "Look up product").click().run()
+    app.run()
+    assert not app.exception and looked_up[-1] == "96385074"
+    assert app.text_input(key="product_scan_manual").value == "96385074"
+
+    camera_event.update(code="3017620422003", at=102)
+    app.run()
+    assert not app.exception and looked_up[-1] == "3017620422003"
+    assert app.text_input(key="product_scan_manual").value == "3017620422003"

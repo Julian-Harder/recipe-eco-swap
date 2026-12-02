@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><body>
+<!-- Plays Streamlit's part for tests/test_live_scanner.py: an iframe with the camera allowed (as Streamlit's component
+     iframes have), a render message after componentReady, and every message from the component kept in __msgs. -->
+<iframe id="c" src="component/index.html" allow="camera" style="width:500px;height:420px;border:0"></iframe>
+<script>
+window.__msgs = [];
+window.addEventListener("message", function (e) {
+  var d = e.data || {};
+  if (!d.isStreamlitMessage) return;
+  window.__msgs.push(d);
+  if (d.type === "streamlit:componentReady") {
+    document.getElementById("c").contentWindow.postMessage({ type: "streamlit:render", args: {}, dfs: [] }, "*");
+  }
+  if (d.type === "streamlit:setFrameHeight") document.getElementById("c").style.height = d.height + "px";
+});
+</script></body></html>

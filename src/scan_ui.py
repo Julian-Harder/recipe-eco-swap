@@ -2,11 +2,18 @@
 
 import hashlib
 from collections.abc import Callable
+from pathlib import Path
 
 import streamlit as st
+from streamlit.components.v1 import declare_component
 
-from barcode_scan import read_barcodes
+from barcode_scan import read_barcodes, valid_gtin
 from scanners import IMAGE_EXTENSIONS, ScanError, ingredient_fields, normalize_barcode, open_scan_photo, scan_recipe
+
+
+_live_scanner = declare_component(
+    "barcode_scanner", path=str(Path(__file__).with_name("components") / "barcode_scanner"),
+)
 
 
 def _photo_input(label: str, key: str):
@@ -93,40 +100,60 @@ def _set_barcode(code: str) -> None:
     st.session_state["product_scan_manual"] = code
 
 
+def _accept_live_barcode(event):
+    if not isinstance(event, dict):
+        return
+    code, timestamp = event.get("code"), event.get("at")
+    if type(timestamp) is not int or timestamp <= 0:
+        return
+    if not isinstance(code, str) or not code.isascii() or not valid_gtin(code):
+        return
+    if st.session_state.get("product_scan_last_live") != (timestamp, code):
+        st.session_state["product_scan_last_live"] = timestamp, code
+        _set_barcode(code)
+
+
+def _render_barcode_upload():
+    photo = st.file_uploader("Barcode photo", type=IMAGE_EXTENSIONS, max_upload_size=10, key="product_scan_upload")
+    if photo is None:
+        return
+    data = photo.getvalue()
+    digest = hashlib.sha256(data).hexdigest()
+    previous_digest, codes, error = st.session_state.get("product_scan_photo", (None, [], None))
+    if digest != previous_digest:
+        try:
+            codes, error = read_barcodes(open_scan_photo(data, max_dimension=2400)), None
+        except ImportError:
+            codes, error = [], "Barcode photo reading requires OpenCV. Enter the digits below."
+        except ScanError as exc:
+            codes, error = [], str(exc)
+        except ValueError:
+            codes, error = [], "The barcode photo could not be read. Try a new photo or enter the digits."
+        st.session_state["product_scan_photo"] = digest, codes, error
+        if len(codes) == 1:
+            _set_barcode(codes[0])
+    if error:
+        st.error(error)
+    elif not codes:
+        st.warning("No retail barcode was found. Try a sharper photo or enter the digits below.")
+    elif len(codes) > 1:
+        choice = st.selectbox("Choose a barcode in this photo", codes, index=None,
+                              key=f"product_scan_choice_{digest[:12]}")
+        if st.button("Use selected barcode", disabled=choice is None):
+            _set_barcode(choice)
+    else:
+        st.caption(f"Barcode detected: {codes[0]}")
+        if st.session_state.get("product_scan_current") != codes[0] and st.button("Use this barcode"):
+            _set_barcode(codes[0])
+
+
 def render_product_scan() -> str | None:
     """Return the selected product code for the existing Open Food Facts lookup."""
-    with st.expander("Scan a barcode from a photo"):
-        st.caption("Keep the entire barcode in focus. You can also use a photo you took with your phone.")
-        photo = _photo_input("Barcode photo", "product_scan")
-        if photo is not None:
-            data = photo.getvalue()
-            digest = hashlib.sha256(data).hexdigest()
-            previous_digest, codes, error = st.session_state.get("product_scan_photo", (None, [], None))
-            if digest != previous_digest:
-                try:
-                    codes, error = read_barcodes(open_scan_photo(data, max_dimension=2400)), None
-                except ImportError:
-                    codes, error = [], "Barcode photo reading requires OpenCV. Enter the digits below."
-                except ScanError as exc:
-                    codes, error = [], str(exc)
-                except ValueError:
-                    codes, error = [], "The barcode photo could not be read. Try a new photo or enter the digits."
-                st.session_state["product_scan_photo"] = digest, codes, error
-                if len(codes) == 1:
-                    _set_barcode(codes[0])
-            if error:
-                st.error(error)
-            elif not codes:
-                st.warning("No retail barcode was found. Try a sharper photo or enter the digits below.")
-            elif len(codes) > 1:
-                choice = st.selectbox("Choose a barcode in this photo", codes, index=None,
-                                      key=f"product_scan_choice_{digest[:12]}")
-                if st.button("Use selected barcode", disabled=choice is None):
-                    _set_barcode(choice)
-            else:
-                st.caption(f"Barcode detected: {codes[0]}")
-                if st.session_state.get("product_scan_current") != codes[0] and st.button("Use this barcode"):
-                    _set_barcode(codes[0])
+    mode = st.radio("Barcode source", ["Manual entry", "Live camera", "Upload photo"], horizontal=True)
+    if mode == "Live camera":
+        _accept_live_barcode(_live_scanner(key="product_scan_live", default=None))
+    elif mode == "Upload photo":
+        _render_barcode_upload()
 
     st.session_state.setdefault("product_scan_manual", st.session_state.get("product_scan_current", ""))
     with st.form("product_scan_lookup"):
