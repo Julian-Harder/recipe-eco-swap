@@ -1,4 +1,5 @@
-"""Streamlit UI: paste a recipe, check each ingredient's match, see the CO2e footprint and swaps.
+"""Streamlit UI: paste a recipe or search a dish, check each ingredient's match, see the CO2e footprint,
+the nutrition per serving, and lower-impact and healthier swaps.
 
 Run from the project root:
     streamlit run src/app.py
@@ -14,9 +15,12 @@ import streamlit as st  # noqa: E402
 
 from feedback import read_feedback, save_feedback  # noqa: E402
 from foods import load_foods, same_food  # noqa: E402
+from health import (LABELS, NUTRIENTS, UNITS, annotate_swaps, describe_change, healthier_swaps,  # noqa: E402
+                    light_word, load_nutrients, recipe_nutrition, traffic_lights)
 from match import AIMatcher, KeywordMatcher, load_categories  # noqa: E402
 from parse import parse_line  # noqa: E402
 from pipeline import SAMPLE_RECIPE, swap_category  # noqa: E402
+from recipe_search import recipe_lines, search_dishes  # noqa: E402
 from score import score_recipe  # noqa: E402
 from swaps import load_swaps, suggest_swaps  # noqa: E402
 
@@ -33,17 +37,23 @@ st.html(EDITORIAL_STYLES)
 def load_everything():
     foods = load_foods()
     categories = load_categories()
-    return foods, categories, load_swaps(), AIMatcher(foods), KeywordMatcher(categories)
+    return foods, categories, load_swaps(), AIMatcher(foods), KeywordMatcher(categories), load_nutrients()
 
 
-foods, categories, swaps, matcher, keyword = load_everything()
+@st.cache_data(show_spinner="Searching TheMealDB…", ttl=3600)
+def find_dishes(query: str) -> list[dict]:
+    return search_dishes(query)
+
+
+foods, categories, swaps, matcher, keyword, nutrients = load_everything()
 
 with st.sidebar:
     st.header("How it works")
     st.markdown(
+        "Paste a recipe or search a dish.\n\n"
         "Check ingredient matches.\n\n"
-        "See the carbon footprint.\n\n"
-        "Find lower-impact swaps."
+        "See the carbon footprint and nutrition.\n\n"
+        "Find lower-impact and healthier swaps."
     )
     with st.expander("Matching and data"):
         st.markdown(
@@ -52,10 +62,13 @@ with st.sidebar:
             "**Dev set (48 lines):** right food 85% of the time, in the top 5 100% of the time "
             "(keyword baseline: 46%). Synonyms and typos are normalized first.\n\n"
             "**Footprint:** ingredient weight × its Agribalyse emissions factor. Swaps come from curated "
-            "rules and similar lower-impact foods found by the model."
+            "rules and similar lower-impact foods found by the model.\n\n"
+            "**Health:** nutrition per serving from CIQUAL, UK traffic lights, and same-group swaps with less "
+            "saturated fat, salt or sugars."
         )
-        st.caption("Data: Agribalyse (ADEME/INRAE), CIQUAL calories (ANSES, via Open Food Facts). "
-                   "Results are estimates per food category, not measurements of a specific product.")
+        st.caption("Data: Agribalyse (ADEME/INRAE), CIQUAL nutrition (ANSES, via Open Food Facts), recipes from "
+                   "TheMealDB. Results are estimates per food category, not measurements of a specific product, "
+                   "and not medical advice.")
     with st.expander("For the team"):
         st.caption("Download the feedback after every test session: the hosted app's disk is wiped "
                    "when it restarts.")
@@ -64,11 +77,41 @@ with st.sidebar:
 
 with st.container(key="editorial-header", gap="small"):
     st.title("Recipe Eco-Score & Swap Assistant")
-    st.markdown("Check your recipe’s footprint and find lower-impact swaps.")
+    st.markdown("Check your recipe’s footprint and nutrition, and find lower-impact and healthier swaps.")
+
+if "recipe_text" not in st.session_state:
+    st.session_state["recipe_text"] = SAMPLE_RECIPE
+
+# Optional: find a recipe by dish name. A chosen recipe is copied into the recipe box, where it can be edited.
+mode = st.radio("Start from", ["Paste a recipe", "Search a dish"], horizontal=True, label_visibility="collapsed")
+if mode == "Search a dish":
+    query = st.text_input("Dish", placeholder="e.g. thai curry, lasagne, chilli con carne")
+    if query.strip():
+        try:
+            meals = find_dishes(query.strip())
+        except Exception as exc:  # network down, TheMealDB unavailable
+            meals = []
+            st.error(f"Could not reach TheMealDB right now ({type(exc).__name__}). Try again, or paste a recipe.")
+        else:
+            if not meals:
+                st.warning("TheMealDB has no recipe with these words. Try a shorter or more common name.")
+        if meals:
+            pick = st.selectbox("Recipes found", range(len(meals)),
+                                format_func=lambda i: " · ".join(x for x in (meals[i]["name"], meals[i]["area"]) if x))
+            meal = meals[pick]
+            st.caption(f"{len(meal['ingredients'])} ingredients. TheMealDB does not say how many people a recipe "
+                       f"serves: set the servings yourself. [Recipe on TheMealDB]({meal['url']})"
+                       + (f" · [original source]({meal['source']})" if meal.get("source") else ""))
+            if st.button("Use this recipe", type="primary"):
+                st.session_state["recipe_text"] = "\n".join(recipe_lines(meal))
+                st.session_state["recipe_from"] = (meal["name"], st.session_state["recipe_text"])
 
 left, right = st.columns([4, 1])
-recipe = left.text_area("Recipe", SAMPLE_RECIPE, height=230, help="Use one line per ingredient.")
+recipe = left.text_area("Recipe", key="recipe_text", height=230, help="Use one line per ingredient.")
 servings = right.number_input("Servings", min_value=1, max_value=50, value=4)
+found_name, found_text = st.session_state.get("recipe_from", (None, None))
+if found_name and recipe == found_text:
+    right.caption(f"From TheMealDB: {found_name}. Amounts like \"1 onion\" use default weights: check the grams.")
 lines = [line.strip() for line in recipe.splitlines() if line.strip()]
 if not lines:
     st.info("Paste a recipe to start.")
@@ -121,6 +164,7 @@ for i, line in enumerate(lines):
 scored, total = score_recipe(matched)
 counted = scored.dropna(subset=["kg_co2e"]).sort_values("kg_co2e", ascending=False)
 suggestions = suggest_swaps(counted, swaps, categories, recipe_text=recipe, foods=foods, similar=matcher.similar_foods)
+suggestions = annotate_swaps(suggestions, counted, nutrients, servings)  # does a CO2e swap also help health?
 
 # 2. Footprint
 st.subheader("Footprint")
@@ -176,11 +220,50 @@ if suggestions:
         for s in suggestions:
             note = f" *{s['notes']}*" if isinstance(s["notes"], str) and s["notes"] else ""
             tag = " · AI suggestion" if s.get("source") == "ai" else ""
+            if s.get("also_healthier"):
+                tag += f" · :green[better for health too: {describe_change(s['per_serving_change'])}]"
             st.markdown(f"**{s['from']} → {s['to']}**{tag} · **≈ {s['kg_co2e_saved']:.1f} kg CO₂e saved**  \n"
                         f"{s['line']} ({s['kg_co2e_before']:.1f} → {s['kg_co2e_after']:.1f} kg CO₂e). {s['reason']}.{note}")
     st.caption("Savings assume the same replacement weight. See each swap’s note for practical amounts.")
 else:
     st.write("No lower-impact swaps found for these ingredients.")
+
+# Health: nutrition per serving, traffic lights, healthier swaps (same matched foods and grams as above)
+st.subheader("Health: nutrition and healthier swaps")
+nutrition = recipe_nutrition(counted, nutrients, servings)
+if not nutrition["grams"]:
+    st.write("No counted ingredient yet: pick the foods above to see the nutrition.")
+else:
+    lights = traffic_lights(nutrition)
+    st.caption(f"Per serving (≈ {nutrition['serving_grams']:.0f} g), from the CIQUAL values of the matched foods. "
+               "% = share of an adult’s daily reference intake.")
+    with st.container(key="nutrition-metrics"):
+        cols = st.columns(len(NUTRIENTS), gap=None)
+        for col, n in zip(cols, NUTRIENTS):
+            value = nutrition["per_serving"][n]
+            col.metric(LABELS[n], f"{value:.0f} {UNITS[n]}" if n == "kcal" else f"{value:.1f} {UNITS[n]}",
+                       help=f"{nutrition['ri_pct'][n]:.0f}% of the reference intake")
+            col.caption(f"{nutrition['ri_pct'][n]:.0f}% RI" + (f" · {light_word(lights[n])}" if n in lights else ""))
+    missing = sorted({line for n in ("satfat_g", "sugars_g", "salt_g") for line in nutrition["missing"][n]})
+    if missing:
+        st.caption("No CIQUAL value for some nutrients of: " + "; ".join(missing) + ". Those figures may be low.")
+
+    health_swaps = healthier_swaps(counted, foods, nutrients, servings, lights, similar=matcher.similar_foods)
+    if health_swaps:
+        with st.container(key="health-swap-panel"):
+            for h in health_swaps:
+                co2 = (f" · :green[also ≈ {-h['kg_co2e_change']:.1f} kg CO₂e less]" if h["also_lower_co2"]
+                       else f" · :orange[≈ {h['kg_co2e_change']:.1f} kg CO₂e more]" if h["kg_co2e_change"] >= 0.05
+                       else "")
+                st.markdown(f"**{h['from']} → {h['to']}** · AI suggestion{co2}  \n"
+                            f"{h['line']}: {describe_change(h['per_serving_change'])}.")
+        st.caption("Same weight, same food group: check each swap suits your dish.")
+    elif any(lights[n] != "low" for n in ("satfat_g", "sugars_g", "salt_g")):
+        st.write("No healthier swap in the same food group for the ingredients that matter most here.")
+    else:
+        st.write("Saturated fat, sugars and salt are all low for this recipe: no healthier swap needed.")
+    st.caption("Traffic lights: UK front-of-pack guidance (per 100 g of the dish; a serving over 30% of the reference "
+               "intake is high). A food guide, not medical advice. Pesticide residues are not covered.")
 
 # 4. A real packaged product from Open Food Facts, compared with our category-level estimate
 st.subheader("Check a packaged product (Open Food Facts)")

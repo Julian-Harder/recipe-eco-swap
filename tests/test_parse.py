@@ -27,6 +27,20 @@ WORKING = [
     ("2 x 150g salmon fillets", 300, "salmon fillets"),
     ("400g can chopped tomatoes", 400, "can chopped tomatoes"),
     ("2 chicken breasts", 340, "chicken breasts"),
+    # Units and spellings from TheMealDB recipes (src/recipe_search.py)
+    ("1 lb chicken thighs", 454, "chicken thighs"),
+    ("2 lbs sirloin steak tips", 908, "sirloin steak tips"),
+    ("8 oz cheddar", 224, "cheddar"),
+    ("2 tblsp soy sauce", 30, "soy sauce"),
+    ("1 tbls vegetable oil", 15, "vegetable oil"),
+    ("handfull basil", 30, "basil"),
+    ("3 sprigs thyme", 3, "thyme"),
+    ("4 leaves lime", 2, "lime"),
+    # Small items are not weighed as the bigger food in their name
+    ("3 spring onions, chopped", 45, "spring onions"),
+    ("2 red chillies", 20, "red chillies"),
+    ("2 makrut lime leaves", 1, "makrut lime leaves"),
+    ("2 limes", 140, "limes"),
 ]
 
 
