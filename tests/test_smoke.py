@@ -11,6 +11,7 @@ jonny9f/food_embeddings (438 MB, downloaded on first use) and is skipped when th
 import math
 import os
 
+import pandas as pd
 import pytest
 
 from match import KeywordMatcher
@@ -107,4 +108,4 @@ def test_carbonara_yolks_and_plain_salt_use_appropriate_entries(ai_matcher):
     assert rows.at["6 egg yolks", "grams"] == 102
     assert rows.at["salt, to taste", "food_code"] == "11017"
     assert math.isnan(rows.at["salt, to taste", "kg_co2e"])
-    assert rows.at["50 g pecorino", "food_code"] is None
+    assert pd.isna(rows.at["50 g pecorino", "food_code"])
