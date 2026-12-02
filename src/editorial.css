@@ -31,20 +31,24 @@
     padding: 0.38rem 0;
 }
 
-.st-key-footprint-metrics {
+.st-key-footprint-metrics,
+.st-key-nutrition-metrics {
     border-block: 1px solid var(--editorial-rule);
     container-type: inline-size;
 }
 
-.st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
+.st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"],
+.st-key-nutrition-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
     border-inline-start: 1px solid var(--editorial-rule);
 }
 
-.st-key-footprint-metrics [data-testid="stMetric"] {
+.st-key-footprint-metrics [data-testid="stMetric"],
+.st-key-nutrition-metrics [data-testid="stMetric"] {
     padding: 0.7rem 0.85rem;
 }
 
-.st-key-footprint-metrics [data-testid="stMetricValue"] {
+.st-key-footprint-metrics [data-testid="stMetricValue"],
+.st-key-nutrition-metrics [data-testid="stMetricValue"] {
     font-size: clamp(1.2rem, 4cqi, 1.9rem);
     font-variant-numeric: lining-nums tabular-nums;
 }
@@ -54,22 +58,26 @@
 }
 
 .st-key-swap-estimate,
-.st-key-swap-panel {
+.st-key-swap-panel,
+.st-key-health-swap-panel {
     background: var(--editorial-sage);
 }
 
 .st-key-swap-estimate [data-testid="stMetricValue"],
-.st-key-swap-panel strong {
+.st-key-swap-panel strong,
+.st-key-health-swap-panel strong {
     color: var(--editorial-pine);
 }
 
-.st-key-swap-panel {
+.st-key-swap-panel,
+.st-key-health-swap-panel {
     padding: 0.75rem 1rem;
     border-block: 1px solid var(--editorial-rule);
 }
 
 @media (max-width: 640px) {
-    .st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
+    .st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"],
+    .st-key-nutrition-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
         border-inline-start: 0;
         border-top: 1px solid var(--editorial-rule);
     }

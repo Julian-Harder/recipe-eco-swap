@@ -1,7 +1,7 @@
 # Recipe Eco-Score & Swap Assistant (PAIBS, Group 8)
 
-Takes a recipe, estimates its environmental footprint per ingredient using
-Agribalyse data, and suggests lower-impact swaps.
+Takes a recipe (pasted, or found by dish name in TheMealDB), estimates its environmental footprint per
+ingredient using Agribalyse data, shows its nutrition per serving, and suggests lower-impact and healthier swaps.
 
 ## Project status (updated 2026-11-20)
 
@@ -33,6 +33,8 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 | Open Food Facts | Real: external validation set + barcode lookup in the app |
 | Feedback form | Real (local CSV; hosted disk is wiped on restart) |
 | Hosting | Real: deployed on Streamlit Community Cloud (19 Nov), checked on 20 Nov |
+| Dish search | Real: TheMealDB (free, no key); the found recipe goes into the editable recipe box (branch `feat/dish-search-and-health`) |
+| Nutrition and healthier swaps | Real: CIQUAL nutrients per 100 g, UK traffic lights, swaps with less saturated fat, salt or sugars in the same food group (same branch) |
 
 **Done**
 - [x] End-to-end Streamlit app: recipe → matched foods (top-5 dropdown) → CO2e → swaps
@@ -40,7 +42,9 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 - [x] Parser fixes, synonym and typo normalization
 - [x] Dish-aware swaps and AI swaps for any food
 - [x] Open Food Facts used (validation + barcode lookup), with a label audit
-- [x] Feedback form, deployment files, 78 automated tests and CI on every push (including the AI tests)
+- [x] Feedback form, deployment files, automated tests and CI on every push (including the AI tests): 136 tests on `feat/dish-search-and-health`
+- [x] Search a dish instead of pasting a recipe (TheMealDB), on branch `feat/dish-search-and-health`
+- [x] Health section: nutrition per serving, traffic lights, healthier swaps, and "better for health too" on CO2e swaps (same branch)
 - [x] App deployed on Streamlit Community Cloud and checked (bolognese, typos, OFF and feedback sections)
 
 **To do before 2 December**
@@ -83,6 +87,8 @@ python src/off_validate.py --collect  # Open Food Facts products as an external 
 python src/review_swaps.py         # swaps of 7 recipes to a CSV for a human y/n review (then --summary)
 python src/compare_matchers.py     # compare models/settings on the dev set (slow: downloads ~1 GB of models)
 python src/build_index.py          # only when the raw data changes: rebuilds data/index/foods.csv
+python src/build_nutrients.py      # only when CIQUAL changes: rebuilds data/index/nutrients.csv
+python src/recipe_search.py thai curry   # TheMealDB recipes for a dish, as recipe lines
 ```
 The first run of the AI matcher downloads `jonny9f/food_embeddings` (438 MB) from Hugging Face.
 
@@ -107,6 +113,9 @@ pytest -m "not slow"      # fast tests only: parser, CO2e maths, data files, key
   data files agree with each other (and that test, dev and holdout sets do not overlap).
 - `tests/test_normalize.py` synonyms and typo correction; `tests/test_swaps.py` dish rules and AI swaps;
   `tests/test_off.py` Open Food Facts parsing and scoring (no network); `tests/test_feedback.py` the feedback CSV.
+- `tests/test_recipe_search.py` TheMealDB measures → recipe lines, word-by-word search and ranking, cache, errors
+  (no network: `tests/fixtures/mealdb_curry.json` is a stored copy of 8 real curry recipes);
+  `tests/test_health.py` the nutrients table, nutrition maths, traffic-light thresholds, healthier swaps.
 - GitHub Actions (`.github/workflows/tests.yml`) runs on every push and pull request: the fast tests, and a
   second job that installs the deployed app's dependencies (`src/requirements.txt`, Python 3.12), downloads the
   model and runs **all** tests, including the AI smoke test. A green check means the demo path works with the
@@ -133,6 +142,7 @@ tables) and `data/eval/` (evaluation sets) **are** in git.
 | File | What it is |
 |---|---|
 | `data/index/foods.csv` | the 1,615 Agribalyse ingredients the matcher searches: code, English/French name, sub-group, kg CO2e per kg, kcal per 100 g (CIQUAL). Ready meals and cooked duplicates removed; see LOG.md |
+| `data/index/nutrients.csv` | nutrition per 100 g for the same 1,615 foods (kcal, fat, saturated fat, sugars, salt, fibre, protein), from CIQUAL 2025 with 2020 as a fallback; built by `src/build_nutrients.py`. Its kcal match `foods.csv` for every food that has both |
 | `data/curated/categories.csv` | ~40 ingredient categories: Agribalyse code, kg CO2e per kg ("Changement climatique"), synonyms separated by `\|`. Used by the keyword baseline and to attach swaps. |
 | `data/curated/swaps.csv` | hand-curated swaps between categories, with reason, notes and `not_when` (words that make a swap wrong for the dish) |
 | `data/eval/ingredient_lines.csv` | **test set**: 48 lines with the correct Agribalyse code(s) (`\|`-separated) and a kind: easy, trap, synonym, typo, none. Never tune on it. |
@@ -174,7 +184,10 @@ Notes:
 - `src/swaps.py` `suggest_swaps(...)` -> curated swaps that fit the dish + AI swaps (same food group, lower CO2e), biggest emitters first
 - `src/review_swaps.py` writes the swaps of 7 recipes to `data/eval/swap_review.csv` for a human y/n review
 - `src/pipeline.py` runs everything end to end on a sample recipe (command line)
-- `src/app.py` Streamlit UI: top-5 food dropdown per line, editable grams, footprint chart, swaps, feedback form
+- `src/app.py` Streamlit UI: dish search or pasted recipe, top-5 food dropdown per line, editable grams, footprint chart, swaps, health section, Open Food Facts barcode, feedback form
+- `src/recipe_search.py` `search_dishes("red thai curry")` and `recipe_lines(meal)`: TheMealDB name search (word by word when the whole name finds nothing), cached in `data/processed/mealdb_cache/`
+- `src/build_nutrients.py` builds `data/index/nutrients.csv` from CIQUAL
+- `src/health.py` `recipe_nutrition`, `traffic_lights`, `healthier_swaps`, `annotate_swaps` (does a CO2e swap also help health?)
 - `src/feedback.py` saves tester feedback to `data/feedback/feedback.csv` (not in git)
 - `src/normalize.py` synonyms and typo correction before the AI matcher
 - `src/requirements.txt` slim dependencies for the deployed app

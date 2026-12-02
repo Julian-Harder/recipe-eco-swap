@@ -4,6 +4,68 @@ Newest entries first. Each entry says what we believed, what we chose, and why.
 
 ---
 
+## 2026-12-02: Search a dish, and a health section (branch `feat/dish-search-and-health`, after the demo)
+
+Built after the code freeze, on a branch, for after the demo (Term 2). Not merged into `main`.
+
+### 1. Search a dish instead of pasting a recipe
+**Decision:** a free recipe database, TheMealDB (public test key, no sign-up), not a language model. Its recipes
+are real and cost nothing; a model can write a recipe for any dish but needs a paid key and can invent amounts.
+`src/recipe_search.py` searches by name, the user picks one of the results, and its ingredients are copied into the
+editable recipe box. Nothing else in the pipeline changes.
+- TheMealDB only matches the exact phrase ("red thai curry" finds nothing), so the words are then searched one by
+  one and results ranked by how many words their name contains: "red thai curry" → Thai Green Curry, Thai prawn
+  curry, Thai pork & peanut curry, Red curry chicken kebabs.
+- Its measures are messy ("450g boneless", "4 Cloves Chopped", "1-2tbsp", "Juice of 1", "Boiled"). Each becomes a
+  line with the amount first and the description after a comma, which the parser drops from the name:
+  "450 g chicken, boneless". A range becomes its middle; "to taste", "to serve", "Boiled" get no amount, so the app
+  asks for the grams.
+- Limits: a few hundred recipes, mostly British/American; no number of servings (the user sets it); some data
+  errors (Thai Green Curry pairs "lime" with "2 fresh kaffir leaves").
+
+**Parser additions** (found on the 8 real curry recipes in `tests/fixtures/mealdb_curry.json`): pounds and ounces,
+"tblsp"/"tbls", "handfull", sprigs, leaves, sticks; and piece weights for small items, because "3 spring onions" was
+weighed as 3 onions (450 g) and "3 sprigs thyme" as 300 g. Checked against all 129 eval and demo lines: only three
+change, all in grams and all for the better ("3 spring onions" 450 → 45 g, "4 scallions" 400 → 60 g, "2 red
+chillies" 200 → 20 g). No name changes, so matching accuracy is unchanged.
+
+### 2. Health section
+**Decision:** nutrition from CIQUAL, which we already download (until now only for calories), in a separate table
+`data/index/nutrients.csv` built by `src/build_nutrients.py` (`foods.csv` and the matcher untouched). Check: its
+kcal equal those in `foods.csv` for all 1,564 foods that have both.
+- Per serving: energy, fat, saturated fat, sugars, salt, fibre, protein, with % of the EU reference intake.
+- Traffic lights: UK front-of-pack thresholds per 100 g of the dish (NHS / Food Standards Agency), and high when a
+  serving over 100 g holds more than 30% of the reference intake.
+- Healthier swaps: where saturated fat, salt or sugars are not low, the lines giving ≥ 20% of that nutrient get a
+  same-sub-group food with ≥ 30% less of it, saving ≥ 5% of the reference intake per serving, without raising the
+  other two by more than 25%. Ranked by the embedding model's similarity in the app. Breads are left out (the
+  group mixes baguette with puffed-cereal "bread"); foods with sweeteners are never proposed.
+- CO2e swaps are marked "better for health too" when they cut one of the three by ≥ 5% of the reference intake per
+  serving and raise none by that much. Demo bolognese: beef → lentils is (saturated fat −3.8 g, sugars +1.2 g per
+  serving); healthier swap: 10% → 5% fat mince (saturated fat −2.3 g per serving).
+
+**Not done, on purpose: pesticides.** Agribalyse's human-toxicity indicators measure exposure through air, water and
+soil, not residues in food. EFSA's latest report says the risk from residues in EU food remains low, and the US
+"Dirty Dozen" list ranks residues, not safety, and is disputed. A residue flag per food would need its own sourced
+table and wording that does not put people off vegetables; left for later.
+
+### Checks
+- 58 new tests (136 in all): measures → lines on real TheMealDB data, word-by-word search and ranking (this found a
+  bug: the "whole phrase" check used the words in length order, "curry thai"), cache and network errors; the
+  nutrients table, nutrition maths, traffic-light thresholds, healthier swaps, "better for health too".
+- `app.py` was run top to bottom with stand-ins for Streamlit and the matcher (no model or Streamlit in that
+  environment) for: pasted bolognese, dish search, no result, TheMealDB offline, empty recipe. **Not yet run in a
+  real browser or with the real model: do that before merging.**
+- Rebased onto the editorial theme (PR #12, merged on 2 December): the dish search sits above the recipe box,
+  the health section after the swaps, styled like the footprint metrics and the swap panel (`src/editorial.css`).
+
+### To do before merging
+- Run `streamlit run src/app.py` locally and the full `pytest` (with the AI tests).
+- Judge the health swaps like the CO2e swaps: two members, independently, sensible or not.
+- Measure dish search: 20–30 dish names, how many give a usable recipe.
+
+---
+
 ## 2026-11-20: App deployed and checked; AI swaps limited to foods that share a role
 
 ### Deployment
