@@ -10,6 +10,7 @@ data/processed/off_cache/
 
 # secrets
 .env
+.streamlit/secrets.toml
 *.token
 
 # tester feedback (may contain names); download it and copy what matters into LOG.md

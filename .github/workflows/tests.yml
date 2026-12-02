@@ -36,6 +36,7 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-food-embeddings-v1
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
       - run: pip install -r src/requirements.txt pytest
       - run: pytest -rs
         env:
