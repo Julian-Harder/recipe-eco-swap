@@ -1,17 +1,21 @@
 """Dish search (src/recipe_search.py) without the network: TheMealDB answers come from a stored copy.
 
-tests/fixtures/mealdb_curry.json is a trimmed copy of TheMealDB's answer to search.php?s=curry (8 meals).
+The curry and spaghetti fixtures preserve ingredients and measures from TheMealDB's name searches.
 """
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+import requests
 
 import recipe_search
 from parse import parse_line
-from recipe_search import flatten, query_words, rank, recipe_lines, search_dishes, to_line
+from recipe_search import (RecipeServiceError, discover_dishes, flatten, query_words, rank, recipe_lines,
+                           search_dishes, to_line)
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "mealdb_curry.json").read_text(encoding="utf-8"))
+SPAGHETTI = json.loads((Path(__file__).parent / "fixtures" / "mealdb_spaghetti.json").read_text(encoding="utf-8"))
 
 
 class FakeResponse:
@@ -27,14 +31,19 @@ class FakeResponse:
 
 @pytest.fixture
 def fake_get(tmp_path, monkeypatch):
-    """TheMealDB stand-in: a name search returns the fixture meals whose name contains the term."""
+    """Implement both TheMealDB search modes over the recorded meals."""
     monkeypatch.setattr(recipe_search, "CACHE", tmp_path / "mealdb_cache")
     calls = []
 
     def get(url, params=None, **kwargs):
-        term = params["s"].lower()
-        calls.append(term)
-        meals = [m for m in FIXTURE["meals"] if term in m["strMeal"].lower()]
+        query_type, term = next(iter(params.items()))
+        candidates = FIXTURE["meals"] + SPAGHETTI["meals"]
+        if query_type == "s":
+            calls.append(term)
+            meals = [m for m in candidates if term in m["strMeal"].casefold()]
+        else:
+            calls.append(f"first-letter:{term}")
+            meals = [m for m in candidates if m["strMeal"].casefold().startswith(term)]
         return FakeResponse({"meals": meals or None})  # TheMealDB answers {"meals": null} when nothing matches
     get.calls = calls
     return get
@@ -55,7 +64,12 @@ LINES = [
     ("Fish Sauce", "2-3 tbsp", "2.5 tbsp fish sauce", 37.5),
     ("Panang Curry Paste", "1-2tbsp", "1.5 tbsp panang curry paste", 22.5),
     ("Curry Powder", "2 1/2 Tbs", "2 1/2 tbs curry powder", 37.5),
+    ("Rice", "1½ cups", "1 1/2 cups rice", 360),
+    ("Salt", "½ tsp", "1/2 tsp salt", 2.5),
+    ("Stock", "1/0 cups", "stock, 1/0 cups", None),
     ("Coconut cream", "400ml can", "400 ml coconut cream, can", 400),
+    ("Tomatoes", "400g can", "400 g canned tomatoes", 400),
+    ("Canned Tomatoes", "14 oz tin", "14 oz canned tomatoes", 392),
     ("Thyme", "3 sprigs", "3 sprigs thyme", 3),
     ("basil", "handfull", "handfull basil", 30),
     ("Salt", "Dash", "pinch salt", 0.5),
@@ -124,6 +138,7 @@ def test_rank_prefers_the_whole_phrase_then_short_names():
 def test_nothing_found_returns_an_empty_list(fake_get):
     assert search_dishes("xyzzy plugh", get=fake_get) == []
     assert search_dishes("   ", get=fake_get) == []
+    assert fake_get.calls == ["xyzzy plugh", "xyzzy", "plugh", "first-letter:x", "first-letter:p"]
 
 
 def test_answers_are_cached(fake_get):
@@ -139,3 +154,79 @@ def test_network_errors_reach_the_caller(tmp_path, monkeypatch):
         raise ConnectionError("no network")
     with pytest.raises(ConnectionError):  # the app catches it and shows a message
         search_dishes("lasagne", get=offline)
+
+
+def test_typo_search_expands_to_recipes_whose_titles_start_with_other_letters(fake_get):
+    results = discover_dishes("spegetthi", get=fake_get)
+    assert results.corrected_query == "spaghetti"
+    assert not results.broadened
+    assert fake_get.calls == ["spegetthi", "first-letter:s", "spaghetti"]
+    assert {m["name"] for m in results.meals} == {m["strMeal"] for m in SPAGHETTI["meals"]}
+    bolognese = next(m for m in results.meals if m["name"] == "Spaghetti Bolognese")
+    assert [parse_line(line)["grams"] for line in recipe_lines(bolognese)[:3]] == [300, 15, 5]
+
+
+def test_mixed_typo_prefers_a_title_containing_both_terms(fake_get):
+    results = discover_dishes("spegetthi carbonara", get=fake_get)
+    assert results.corrected_query == "spaghetti carbonara"
+    assert not results.broadened
+    assert [meal["name"] for meal in results.meals] == ["Spaghetti alla Carbonara"]
+    assert "first-letter:s" not in fake_get.calls
+
+
+def test_occurring_word_without_full_phrase_is_broadened(fake_get):
+    results = discover_dishes("red thai curry", get=fake_get)
+    assert results.meals
+    assert results.broadened
+    assert results.corrected_query is None
+
+
+def test_corrupt_cache_is_recovered(fake_get):
+    search_dishes("spaghetti", get=fake_get)
+    path, = list(recipe_search.CACHE.glob("*.json"))
+    path.write_text("{", encoding="utf-8")
+    assert len(search_dishes("spaghetti", get=fake_get)) == 4
+    assert fake_get.calls == ["spaghetti", "spaghetti"]
+    assert json.loads(path.read_text(encoding="utf-8"))["meals"]
+
+
+def test_concurrent_searches_leave_one_readable_cache_entry(fake_get):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda _: search_dishes("spaghetti", get=fake_get), range(6)))
+    assert all(len(meals) == 4 for meals in results)
+    path, = list(recipe_search.CACHE.iterdir())
+    assert len(json.loads(path.read_text(encoding="utf-8"))["meals"]) == 4
+
+
+def test_failed_response_does_not_expose_configured_api_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(recipe_search, "CACHE", tmp_path)
+    monkeypatch.setenv("MEALDB_API_KEY", "supporter-example")
+
+    def unavailable(url, **kwargs):
+        assert "/supporter-example/search.php" in url
+        assert kwargs["allow_redirects"] is False
+        raise requests.HTTPError(f"Failed request: {url}")
+
+    with pytest.raises(RecipeServiceError, match="Could not reach TheMealDB") as exc:
+        discover_dishes("spaghetti", get=unavailable)
+    assert "supporter-example" not in str(exc.value)
+    assert exc.value.__suppress_context__
+    assert not list(tmp_path.iterdir())
+
+
+def test_only_confirmed_provider_images_are_displayable():
+    raw = {
+        "idMeal": "123",
+        "strMealThumb": "https://www.themealdb.com/images/media/meals/example.jpg",
+        "strImageSource": "https://example.test/photographer",
+        "strSource": "javascript:alert(1)",
+    }
+    assert flatten(raw)["image_url"] is None
+    raw["strCreativeCommonsConfirmed"] = "Yes"
+    result = flatten(raw)
+    assert result["image_url"] == raw["strMealThumb"]
+    assert result["image_source"] == raw["strImageSource"]
+    assert result["source"] is None
+    assert result["servings"] is None and result["cook_minutes"] is None
+    raw["strMealThumb"] = "https://other.example.test/recipe.jpg"
+    assert flatten(raw)["image_url"] is None

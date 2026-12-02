@@ -4,6 +4,19 @@ Newest entries first. Each entry says what we believed, what we chose, and why.
 
 ---
 
+## 2026-12-02: EcoSwap recipe workspace
+
+Built on Justin’s editorial theme, Marc and Ian’s footprint pipeline, and Luuk’s recipe, nutrition and barcode
+work. Discovery keeps TheMealDB as its source and uses real recipe titles to recover misspellings such as
+`spegetthi`. Imported recipe drafts preserve ingredient edits, confirmed matches, servings and source links across
+navigation. Swaps are selected per ingredient and rescored using the existing factors and rules.
+
+The photo importer uses server-side Tesseract for printed English ingredients with an editable review. Find & Scan
+uses the OpenCV barcode decoder from PR #14. Shopping lists can scale and track either recipe variant, with
+optional Open Food Facts product details and dated Open Prices. Session cookbook entries can be backed up as JSON.
+
+---
+
 ## 2026-12-02: Barcode scanner (branch `feat/barcode-scanner`)
 
 ### Decision
@@ -35,7 +48,7 @@ tested. The product view also shows Open Food Facts' Nutri-Score, next to its Ec
 
 ## 2026-12-02: Search a dish, and a health section (branch `feat/dish-search-and-health`, after the demo)
 
-Built after the code freeze, on a branch, for after the demo (Term 2). Not merged into `main`.
+Built after the code freeze for Term 2 and merged into `main` through PR #13 on 2 December 2026.
 
 ### 1. Search a dish instead of pasting a recipe
 **Decision:** a free recipe database, TheMealDB (public test key, no sign-up), not a language model. Its recipes

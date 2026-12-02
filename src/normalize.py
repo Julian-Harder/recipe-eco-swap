@@ -19,6 +19,8 @@ import re
 from functools import lru_cache
 
 # British / American word or phrase -> Agribalyse wording.
+# Whole-name aliases distinguish pasta from compounds such as "spaghetti squash".
+EXACT_SYNONYMS = {"spaghetti": "dried pasta raw"}
 SYNONYMS = {
     # vegetables
     "aubergine": "eggplant", "aubergines": "eggplant",
@@ -81,7 +83,8 @@ _SYNONYM_RE = re.compile(
 
 
 def apply_synonyms(name: str) -> str:
-    return _SYNONYM_RE.sub(lambda m: SYNONYMS[m.group(1)], name.lower())
+    name = name.strip().lower()
+    return EXACT_SYNONYMS.get(name, _SYNONYM_RE.sub(lambda m: SYNONYMS[m.group(1)], name))
 
 
 @lru_cache(maxsize=1)

@@ -200,14 +200,17 @@ def annotate_swaps(swaps: list[dict], counted: pd.DataFrame, nutrients: pd.DataF
     by MIN_SAVED_PER_SERVING and none rises by that much (beef -> lentils: saturated fat −3.8 g, sugars +1.2 g
     per serving is healthier). Swaps without nutrition data are left unmarked.
     """
-    codes = counted.set_index("line")["food_code"].to_dict()
-    grams = counted.set_index("line")["grams"].to_dict()
+    key = "id" if "id" in counted else "line"
+    by_ingredient = counted.drop_duplicates(subset=key, keep="last").set_index(key)
     for s in swaps:
-        old, new = codes.get(s["line"]), s.get("to_code")
+        identifier = s.get("ingredient_id") if key == "id" else s["line"]
+        if identifier not in by_ingredient.index:
+            continue
+        old, new = by_ingredient.at[identifier, "food_code"], s.get("to_code")
         if not isinstance(old, str) or not isinstance(new, str) or old not in nutrients.index \
                 or new not in nutrients.index:
             continue
-        effect = _effect(float(grams[s["line"]]), old, new, nutrients, servings)
+        effect = _effect(float(by_ingredient.at[identifier, "grams"]), old, new, nutrients, servings)
         known = {n: v for n, v in effect.items() if v is not None}
         s["per_serving_change"] = effect
         s["also_healthier"] = (any(-v >= MIN_SAVED_PER_SERVING[n] for n, v in known.items())
