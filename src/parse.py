@@ -48,6 +48,8 @@ PIECE_GRAMS = {
     # Specific names first, so "spring onion" is not weighed as an onion or "lime leaves" as a lime.
     "spring onion": 15, "scallion": 15, "lime lea": 0.5, "kaffir": 0.5, "makrut": 0.5, "bay lea": 0.5,
     "chilli": 10, "chili": 10, "scotch bonnet": 10, "cinnamon stick": 3, "lime": 70, "lemon": 100,
+    # USDA edible portion of one large egg yolk (food code 01125).
+    "egg yolk": 17,
     "egg": 50, "garlic": 5, "onion": 150, "shallot": 40, "carrot": 80, "tomato": 120,
     "potato": 170, "pepper": 150, "avocado": 170, "banana": 120, "chicken breast": 170,
 }

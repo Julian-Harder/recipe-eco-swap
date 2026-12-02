@@ -19,8 +19,12 @@ import re
 from functools import lru_cache
 
 # British / American word or phrase -> Agribalyse wording.
-# Whole-name aliases distinguish pasta from compounds such as "spaghetti squash".
-EXACT_SYNONYMS = {"spaghetti": "dried pasta raw"}
+# Whole-name aliases distinguish basic ingredients from compounds such as "spaghetti squash" and "celery salt".
+EXACT_SYNONYMS = {
+    "spaghetti": "dried pasta raw",
+    "salt": "salt white for human consumption sea igneous or rock no enrichment",
+    "table salt": "salt white for human consumption sea igneous or rock no enrichment",
+}
 SYNONYMS = {
     # vegetables
     "aubergine": "eggplant", "aubergines": "eggplant",
@@ -121,3 +125,12 @@ def correct_typos(name: str, vocabulary: frozenset[str] | None = None) -> str:
 def normalize_name(name: str, vocabulary: frozenset[str] | None = None) -> str:
     """Synonyms first (so "scallions" is not "corrected" to "scallops"), then typos."""
     return correct_typos(apply_synonyms(name), vocabulary)
+
+
+def ingredient_proxy_code(name: str) -> str | None:
+    """Offer a database approximation only when the cook can confirm it."""
+    # Pecorino Romano PDO is a hard sheep's-milk cheese (EC 1030/2009). Agribalyse has no
+    # Pecorino entry; its generic semi-hard sheep's-milk cheese is an approximate reference.
+    if re.fullmatch(r"(?:grated )?pecorino(?: romano)?(?: cheese)?", name.strip().casefold()):
+        return "12827"
+    return None
