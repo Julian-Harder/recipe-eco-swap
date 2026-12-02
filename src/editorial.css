@@ -262,6 +262,11 @@
 }
 
 @media (max-width: 640px) {
+    .st-key-editorial-header .st-key-ecoswap_nav {
+        width: 100%;
+        align-self: stretch;
+    }
+
     .st-key-editorial-header [data-baseweb="button-group"] {
         display: grid;
         width: 100%;
