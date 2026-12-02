@@ -1,28 +1,36 @@
-"""Find a recipe by dish name in TheMealDB (free, no key) and turn it into recipe lines for the pipeline.
+"""Find recipes in TheMealDB and turn their measurements into recipe lines.
 
-    meals = search_dishes("red thai curry")   # Thai Green Curry, Thai prawn curry, ... best match first
-    lines = recipe_lines(meals[0])            # ["225g new potatoes", "100g green beans", ...]
-
-The rest of the app works on recipe text, so a found recipe goes into the recipe box like a pasted one and the
-user can edit it before anything is scored. TheMealDB (https://www.themealdb.com) is a crowd-sourced database
-of a few hundred recipes, searched by name with the public test key "1". Its name search matches the exact
-phrase only, so when the whole query finds nothing, each word is searched and the results are ranked by how
-many words of the query their name contains ("red thai curry" -> Thai curries).
-
-Responses are cached as JSON in data/processed/mealdb_cache/ (not in git), like off_api.py.
+We search by phrase, then by individual words. For likely typos, a bounded search
+over TheMealDB titles provides candidate spellings. The resulting meals all come
+from the provider. The educational key is the default; set MEALDB_API_KEY for
+supporter access. API responses are cached in data/processed/mealdb_cache/.
 """
 import json
+import os
 import re
+import tempfile
+import time
+import unicodedata
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from hashlib import sha256
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 
 from parse import UNIT_ALIASES
 
 CACHE = Path(__file__).resolve().parents[1] / "data" / "processed" / "mealdb_cache"
-SEARCH_URL = "https://www.themealdb.com/api/json/v1/1/search.php"
-HEADERS = {"User-Agent": "PAIBS-RecipeEcoSwap/0.1 (student project)"}
+SEARCH_URL = "https://www.themealdb.com/api/json/v1/{key}/search.php"
+HEADERS = {"User-Agent": "EcoSwap (ESADE student project)"}
 MAX_RESULTS = 10
+MAX_QUERY_LENGTH = 80
+MAX_WORD_QUERIES = 4
+MAX_LETTER_QUERIES = 2
+SEARCH_TIMEOUT_SECONDS = 8
+CACHE_TTL_SECONDS = 86_400
+EMPTY_CACHE_TTL_SECONDS = 1_800
 
 # Words that do not help find a dish ("recipe for an easy chicken curry").
 STOPWORDS = {"a", "an", "the", "and", "with", "of", "in", "for", "recipe", "recipes", "easy", "quick",
@@ -30,7 +38,7 @@ STOPWORDS = {"a", "an", "the", "and", "with", "of", "in", "for", "recipe", "reci
 # Measures that are not an amount: the ingredient is kept and the app asks for the grams.
 TO_TASTE = re.compile(r"\b(?:to taste|season(?:ing)?|as needed|as required|optional)\b", re.I)
 TO_SERVE = re.compile(r"\b(?:to serve|to garnish|garnish|for garnish|for serving|topping)\b", re.I)
-UNICODE_FRACTIONS = {"½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75}
+UNICODE_FRACTIONS = {"½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4"}
 # A number: "2", "2.5", "1/2", "1 1/4".
 NUM = r"\d+(?:[.,]\d+)?(?:\s+\d+/\d+|/\d+)?"
 RANGE = re.compile(rf"^({NUM})\s*(?:-|–|to)\s*({NUM})")  # "2-3 tbsp", "1-2tbsp"
@@ -38,42 +46,135 @@ AMOUNT = re.compile(rf"^(?P<num>{NUM})\s*(?P<unit>[a-z]+\.?)?\s*(?P<rest>.*)$")
 WORD_MEASURES = {"dash": "pinch", "sprinkle": "pinch", "sprinkling": "pinch"}
 
 
-def _cached_get(term: str, get=None) -> dict:
-    """GET search.php?s=term, cached per term. `get` replaces requests.get in tests."""
-    key = re.sub(r"[^a-z0-9]+", "_", term.lower()).strip("_") or "_"
-    path = CACHE / f"{key}.json"
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    resp = (get or requests.get)(SEARCH_URL, params={"s": term}, headers=HEADERS, timeout=20)
-    resp.raise_for_status()
-    data = resp.json()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return data
+class RecipeServiceError(RuntimeError):
+    """A provider error that can be shown without revealing the request URL."""
+
+
+@dataclass(frozen=True)
+class DishSearch:
+    meals: list[dict]
+    corrected_query: str | None = None
+    broadened: bool = False
+
+
+def _validate_payload(data: object) -> dict:
+    if isinstance(data, dict) and "meals" in data:
+        meals = data["meals"]
+        if meals is None or (isinstance(meals, list) and all(isinstance(item, dict) for item in meals)):
+            return data
+    raise RecipeServiceError("TheMealDB did not return a recipe list. Try again.")
+
+
+def _read_cache(path: Path) -> dict | None:
+    try:
+        age = time.time() - path.stat().st_mtime
+        if age >= CACHE_TTL_SECONDS:
+            return None
+        data = _validate_payload(json.loads(path.read_text(encoding="utf-8")))
+        if data["meals"] or age < EMPTY_CACHE_TTL_SECONDS:
+            return data
+    except (OSError, ValueError, RecipeServiceError):
+        pass
+    return None
+
+
+def _write_cache(path: Path, data: dict) -> None:
+    """Publish a complete file in one rename, even when requests arrive together."""
+    tmp_path = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(data, handle, ensure_ascii=False)
+        tmp_path.replace(path)
+    except OSError:
+        pass  # An unwritable cache should not prevent live search.
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _cached_get(term: str, get, query_type: str, api_key: str, deadline: float) -> list[dict]:
+    # Keep keys out of cache paths and use separate caches for public and supporter responses.
+    scope = "public" if api_key == "1" else "supporter"
+    fingerprint = sha256(f"{scope}:{query_type}:{term}".encode()).hexdigest()
+    path = CACHE / f"{fingerprint}.json"
+    cached = _read_cache(path)
+    if cached is not None:
+        return cached["meals"] or []
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise RecipeServiceError("TheMealDB search timed out. Try a shorter dish name.")
+    try:
+        resp = (get or requests.get)(
+            SEARCH_URL.format(key=api_key), params={query_type: term}, headers=HEADERS,
+            timeout=min(remaining, 4), allow_redirects=False,
+        )
+        resp.raise_for_status()
+        data = _validate_payload(resp.json())
+    except (requests.RequestException, ValueError):
+        raise RecipeServiceError("Could not reach TheMealDB. Try again in a moment.") from None
+    _write_cache(path, data)
+    return data["meals"] or []
 
 
 def query_words(query: str, longest_first: bool = True) -> list[str]:
     """The words worth searching for; longest first by default (the most specific word is tried first)."""
-    found = list(dict.fromkeys(w for w in re.findall(r"[a-zà-ÿ]+", query.lower())
+    found = list(dict.fromkeys(w for w in re.findall(r"[^\W\d_]+", query.casefold())
                                if w not in STOPWORDS and len(w) >= 3))
     return sorted(found, key=len, reverse=True) if longest_first else found
+
+
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _web_url(value: object) -> str | None:
+    url = _text(value)
+    try:
+        parts = urlsplit(url)
+        if parts.scheme in {"http", "https"} and parts.hostname and not (parts.username or parts.password):
+            if not any(char.isspace() or char in "<>\\" for char in url):
+                return url
+    except ValueError:
+        pass
+    return None
+
+
+def _positive_int(value: object) -> int | None:
+    return int(str(value)) if re.fullmatch(r"[1-9][0-9]{0,2}", str(value)) else None
 
 
 def flatten(meal: dict) -> dict:
     """Keep what the app shows; pair strIngredient1..20 with strMeasure1..20."""
     ingredients = []
     for i in range(1, 21):
-        name = (meal.get(f"strIngredient{i}") or "").strip()
+        name = _text(meal.get(f"strIngredient{i}"))
         if name:
-            ingredients.append((name, (meal.get(f"strMeasure{i}") or "").strip()))
+            ingredients.append((name, _text(meal.get(f"strMeasure{i}"))))
+    meal_id = str(meal.get("idMeal"))
+    meal_id = meal_id if re.fullmatch(r"[0-9]{1,15}", meal_id) else None
+    thumbnail = _web_url(meal.get("strMealThumb"))
+    cc_confirmed = str(meal.get("strCreativeCommonsConfirmed")).strip().casefold() in {"yes", "true", "1"}
+    image_url = None
+    if cc_confirmed and thumbnail and thumbnail.startswith("https://www.themealdb.com/images/media/meals/"):
+        image_url = thumbnail
     return {
-        "id": meal.get("idMeal"),
-        "name": (meal.get("strMeal") or "").strip(),
-        "area": meal.get("strArea") or "",
-        "category": meal.get("strCategory") or "",
-        "thumbnail": meal.get("strMealThumb"),
-        "source": meal.get("strSource") or None,
-        "url": f"https://www.themealdb.com/meal/{meal.get('idMeal')}" if meal.get("idMeal") else None,
+        "id": meal_id,
+        "name": _text(meal.get("strMeal")),
+        "area": _text(meal.get("strArea")),
+        "category": _text(meal.get("strCategory")),
+        "thumbnail": thumbnail,
+        "image_url": image_url,
+        "image_source": _web_url(meal.get("strImageSource")),
+        "creative_commons_confirmed": cc_confirmed,
+        "source": _web_url(meal.get("strSource")),
+        "url": f"https://www.themealdb.com/meal/{meal_id}" if meal_id else None,
+        "servings": _positive_int(meal.get("intServings")) or _positive_int(meal.get("strServings")),
+        "cook_minutes": _positive_int(meal.get("intCookTime")),
         "ingredients": ingredients,
     }
 
@@ -84,27 +185,107 @@ def rank(meals: list[dict], query: str) -> list[dict]:
     phrase = " ".join(words)  # in the order typed: "thai curry"
 
     def key(meal):
-        name = meal["name"].lower()
+        name = meal["name"].casefold()
         hits = sum(1 for w in words if re.search(rf"\b{re.escape(w)}", name))
         return (-hits, phrase not in name, len(name))
 
     return sorted(meals, key=key)
 
 
-def search_dishes(query: str, get=None, limit: int = MAX_RESULTS) -> list[dict]:
-    """Recipes for a dish name, best match first. Raises on network errors (the app shows them)."""
-    query = query.strip()
+def _usable_meals(items: list[dict]) -> list[dict]:
+    unique = {}
+    for meal in map(flatten, items):
+        if meal["id"] and meal["name"] and meal["ingredients"]:
+            unique.setdefault(meal["id"], meal)
+    return list(unique.values())
+
+
+def _title_words(meals) -> set[str]:
+    return {word for meal in meals for word in query_words(meal["name"])}
+
+
+def _closest_word(word: str, candidates: set[str]) -> str:
+    """Require a substantial spelling match before rewriting a user's search."""
+    if word in candidates or len(word) < 4:
+        return word
+    compared = (
+        (SequenceMatcher(None, word, candidate).ratio(), candidate)
+        for candidate in candidates if abs(len(word) - len(candidate)) <= 2
+    )
+    score, correction = max(compared, default=(0.0, word))
+    return correction if score >= 0.75 else word
+
+
+def _initial(word: str) -> str | None:
+    first = unicodedata.normalize("NFKD", word[0])[0]
+    return first if first in "abcdefghijklmnopqrstuvwxyz" else None
+
+
+def _fallback_results(found: dict, query: str, limit: int, corrected_query: str | None = None) -> DishSearch:
+    """Prefer titles with every search term even when their words are in a different order."""
+    ranked = rank(list(found.values()), query)
+    words = set(query_words(query))
+    complete = [meal for meal in ranked if words.issubset(query_words(meal["name"]))]
+    return DishSearch((complete or ranked)[:limit], corrected_query, broadened=bool(ranked and not complete))
+
+
+def discover_dishes(query: str, get=None, limit: int = MAX_RESULTS, *, api_key: str | None = None) -> DishSearch:
+    """Search by name, then broaden a limited number of terms and correct plausible typos."""
+    query = " ".join(query.casefold().split())
     if not query:
-        return []
+        return DishSearch([])
+    if len(query) > MAX_QUERY_LENGTH:
+        raise ValueError(f"Use a dish name up to {MAX_QUERY_LENGTH} characters.")
+    key = (api_key or os.getenv("MEALDB_API_KEY") or "").strip() or "1"
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", key):
+        raise RecipeServiceError("TheMealDB API key is invalid. Check the app configuration.")
+    deadline = time.monotonic() + SEARCH_TIMEOUT_SECONDS
+
+    def fetch(term: str, query_type: str = "s") -> list[dict]:
+        return _usable_meals(_cached_get(term, get, query_type, key, deadline))
+
+    phrase_meals = fetch(query)
+    if phrase_meals:
+        return DishSearch(rank(phrase_meals, query)[:limit])
+
     found = {}
-    terms = [query] + [w for w in query_words(query) if w != query.lower()]
-    for i, term in enumerate(terms):
-        for meal in _cached_get(term, get).get("meals") or []:
-            m = flatten(meal)
-            found.setdefault(m["id"], m)
-        if i == 0 and found:  # the whole query matched a name: no need for the word-by-word search
-            break
-    return rank(list(found.values()), query)[:limit]
+    words = query_words(query, longest_first=False)
+    fallback = [word for word in query_words(query) if word != query]
+    for word in fallback[:MAX_WORD_QUERIES]:
+        for meal in fetch(word):
+            found.setdefault(meal["id"], meal)
+
+    known_words = _title_words(found.values())
+    missing = [word for word in words if len(word) >= 4 and word not in known_words]
+    corrected = {word: _closest_word(word, known_words) for word in missing}
+    unresolved = [word for word, candidate in corrected.items() if word == candidate]
+    fuzzy_meals = []
+    initials = list(dict.fromkeys(letter for word in unresolved if (letter := _initial(word))))
+    for letter in initials[:MAX_LETTER_QUERIES]:
+        fuzzy_meals.extend(fetch(letter, "f"))
+    candidates = known_words | _title_words(fuzzy_meals)
+    for word in unresolved:
+        corrected[word] = _closest_word(word, candidates)
+    replacements = {word: replacement for word, replacement in corrected.items() if word != replacement}
+    if not replacements:
+        return _fallback_results(found, query, limit)
+
+    corrected_query = " ".join(replacements.get(word, word) for word in words)
+    corrected_words = set(replacements.values())
+    for meal in fuzzy_meals:
+        if corrected_words.intersection(query_words(meal["name"])):
+            found.setdefault(meal["id"], meal)
+    # The first-letter list includes titles starting with the typo's initial.
+    # Search the corrected phrase once to also find titles such as Syrian Spaghetti.
+    corrected_meals = fetch(corrected_query)
+    if corrected_meals:
+        return DishSearch(rank(corrected_meals, corrected_query)[:limit], corrected_query)
+    return _fallback_results(found, corrected_query, limit, corrected_query)
+
+
+def search_dishes(query: str, get=None, limit: int = MAX_RESULTS) -> list[dict]:
+    """Return meals for callers that only need the ranked results."""
+    return discover_dishes(query, get=get, limit=limit).meals
 
 
 def _number(text: str) -> float:
@@ -137,8 +318,10 @@ def to_line(ingredient: str, measure: str) -> str:
         return f"{ingredient}, to taste"
     if TO_SERVE.search(measure):
         return f"{ingredient}, to serve"
-    for sym, val in UNICODE_FRACTIONS.items():
-        measure = measure.replace(sym, f" {val:g}").strip()
+    for sym, fraction in UNICODE_FRACTIONS.items():
+        measure = measure.replace(sym, f" {fraction}").strip()
+    if re.search(r"/0+\b", measure):
+        return f"{ingredient}, {measure}"
     rng = RANGE.match(measure)
     if rng:
         mid = (_number(rng.group(1)) + _number(rng.group(2))) / 2
@@ -149,6 +332,10 @@ def to_line(ingredient: str, measure: str) -> str:
     unit, rest = m.group("unit"), m.group("rest").strip()
     if unit and unit.rstrip(".") not in UNIT_ALIASES:  # "2 chopped": not a unit, a description
         rest, unit = f"{unit} {rest}".strip(), None
+    if unit and UNIT_ALIASES[unit.rstrip(".")] in {"g", "kg", "oz", "lb"} and rest in {"can", "tin"}:
+        if not ingredient.startswith(("canned ", "tinned ")):
+            ingredient = f"canned {ingredient}"
+        rest = ""
     amount = m.group("num") + (f" {unit.rstrip('.')}" if unit else "")
     return f"{amount} {ingredient}" + (f", {rest}" if rest else "")
 

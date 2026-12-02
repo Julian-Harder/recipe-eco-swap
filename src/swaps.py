@@ -93,7 +93,7 @@ def suggest_swaps(scored: pd.DataFrame, swaps_df: pd.DataFrame, categories_df: p
             saved = ing["kg_co2e"] - new_kg
             if saved > 0:
                 options.append({
-                    "line": ing["line"], "from": ing["category"], "to": s["to_category"], "source": "curated",
+                    "ingredient_id": ing.get("id"), "line": ing["line"], "from": ing["category"], "to": s["to_category"], "source": "curated",
                     "to_code": cat_code.get(s["to_category"]) if isinstance(cat_code.get(s["to_category"]), str) else None,
                     "kg_co2e_before": ing["kg_co2e"], "kg_co2e_after": new_kg,
                     "kg_co2e_saved": saved, "reason": s["reason"], "notes": s["notes"],
@@ -111,7 +111,7 @@ def suggest_swaps(scored: pd.DataFrame, swaps_df: pd.DataFrame, categories_df: p
                 if ing["kg_co2e"] - new_kg < MIN_KG_SAVED:
                     continue
                 options.append({
-                    "line": ing["line"], "from": foods.at[code, "name"], "to": foods.at[cand, "name"],
+                    "ingredient_id": ing.get("id"), "line": ing["line"], "from": foods.at[code, "name"], "to": foods.at[cand, "name"],
                     "source": "ai", "to_code": cand, "kg_co2e_before": ing["kg_co2e"], "kg_co2e_after": new_kg,
                     "kg_co2e_saved": ing["kg_co2e"] - new_kg,
                     "reason": "A similar food from the same Agribalyse group with a lower footprint",

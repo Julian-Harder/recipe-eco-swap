@@ -4,10 +4,10 @@ Newest entries first. Each entry says what we believed, what we chose, and why.
 
 ---
 
-## 2026-12-02: Barcode scanner, read live from the camera (branch `feat/barcode-scanner`)
+## 2026-12-02: Live barcode scanning in Find & Scan
 
 ### Decision
-The barcode box of the Open Food Facts section can be filled without typing:
+Find & Scan can fill the barcode box without typing:
 - **Scan with the camera**: a live view of the back camera; the barcode is read from the video by itself, no photo to
   take. A small Streamlit component (`src/components/barcode_scanner/`, plain HTML and JavaScript, no build step)
   runs **QuaggaJS 0.12.1** in the browser (MIT, vendored with its licence) and sends the code to the app. A code is
@@ -42,9 +42,51 @@ The barcode box of the Open Food Facts section can be filled without typing:
 
 ---
 
+## 2026-12-02: EcoSwap recipe workspace
+
+Built on Justin’s editorial theme, Marc and Ian’s footprint pipeline, and Luuk’s recipe, nutrition and barcode
+work. Discovery keeps TheMealDB as its source and uses real recipe titles to recover misspellings such as
+`spegetthi`. Imported recipe drafts preserve ingredient edits, confirmed matches, servings and source links across
+navigation. Swaps are selected per ingredient and rescored using the existing factors and rules.
+
+The photo importer uses server-side Tesseract for printed English ingredients with an editable review. Find & Scan
+uses the OpenCV barcode decoder from PR #14. Shopping lists can scale and track either recipe variant, with
+optional Open Food Facts product details and dated Open Prices. Session cookbook entries can be backed up as JSON.
+
+---
+
+## 2026-12-02: Barcode scanner (branch `feat/barcode-scanner`)
+
+### Decision
+The barcode box of the Open Food Facts section can now be filled from a photo: a **Scan with the camera** switch
+(Streamlit's `camera_input`, only switched on when asked, so the page does not ask for camera access on every
+visit) and **Or upload a photo of the barcode** (on a phone this opens the back camera, which focuses better than the
+front one `camera_input` often gets). The code read goes into the barcode box, so the lookup is the one already
+tested. The product view also shows Open Food Facts' Nutri-Score, next to its Eco-Score.
+
+- **Library:** OpenCV's barcode detector (`opencv-python-headless`), not `pyzbar`, which needs the zbar system library
+  (an extra `packages.txt` on Streamlit Cloud). It reads EAN-13, EAN-8, UPC-A and UPC-E, the codes on food.
+- **It is picky:** on a perfectly sharp drawing it can find nothing, and the same image slightly blurred works. So
+  `src/barcode_scan.py` tries each photo in up to 18 variants (3 sizes x 3 blurs x 2 orientations) and stops at the
+  first code; it also turns photos stored sideways upright (EXIF) and decodes big JPEGs at reduced size.
+- **Only valid codes:** a code is kept only if its check digit is right, so a misread does not look up somebody
+  else's product. UPC-E is expanded to UPC-A, the form Open Food Facts uses.
+
+### Checks
+- Fake phone photos (tests/barcode_images.py draws the bars per the EAN/UPC standard, then tilts, blurs, adds noise
+  and saves a JPEG): **30 of 30 read correctly** (5 codes: EAN-13, EAN-8, UPC-A; 6 photos each), all on the first
+  variant; about 0.2 s per 12-megapixel photo, about 1 s to give up on a photo without a barcode.
+- 31 new tests (12 check-digit tests run everywhere, 19 photo tests need OpenCV and run in the full CI job).
+- The app was run with stand-ins for Streamlit, the matcher and Open Food Facts: photo read, box filled, product
+  shown; a photo without a barcode and a file that is not an image give a message, not an error.
+- **Not yet tried with real photos of real packaging, or on a phone.** Real labels are curved, shiny and small;
+  try 10 products before merging and write the share read here.
+
+---
+
 ## 2026-12-02: Search a dish, and a health section (branch `feat/dish-search-and-health`, after the demo)
 
-Built after the code freeze, on a branch, for after the demo (Term 2). Not merged into `main`.
+Built after the code freeze for Term 2 and merged into `main` through PR #13 on 2 December 2026.
 
 ### 1. Search a dish instead of pasting a recipe
 **Decision:** a free recipe database, TheMealDB (public test key, no sign-up), not a language model. Its recipes

@@ -1,13 +1,29 @@
-# Recipe Eco-Score & Swap Assistant (PAIBS, Group 8)
+# EcoSwap · Recipe Eco-Score & Swap Assistant (PAIBS, Group 8)
 
-Takes a recipe (pasted, or found by dish name in TheMealDB), estimates its environmental footprint per
-ingredient using Agribalyse data, shows its nutrition per serving, and suggests lower-impact and healthier swaps.
+EcoSwap estimates a recipe’s ingredient footprint using Agribalyse, shows nutrition from CIQUAL, and helps you
+compare swaps, plan your shopping, and save recipes.
 
-## Project status (updated 2026-11-20)
+**Live app:** https://recipe-eco-swap-esade.streamlit.app/
 
-**Live app: https://recipe-eco-swap-esade.streamlit.app/**
-Hackathon 1 demo: **2 December 2026**. Course level today: **3** (key AI component measured against a
-baseline). The app is deployed; level 4 once people outside the team have used it and their feedback is logged.
+## Using EcoSwap
+
+| Area | What you can do |
+|---|---|
+| **My Recipe** | Edit ingredient lines, weights, matches and servings. See the footprint and apply or undo individual lower-impact swaps. |
+| **Find & Scan** | Search TheMealDB for real dishes, import one in a click, review ingredients from a printed photo, or scan a packaged product’s barcode. |
+| **Shopping List** | Choose the original recipe or the version with swaps, scale quantities, mark items at home or purchased, and download the checklist. |
+| **My Cookbook** | Save the current recipe, favorite it, and download or restore a cookbook backup with match corrections and swaps. |
+
+### Data and limitations
+
+- **Recipe search:** try `spegetthi` to see spelling correction. Recipe cards link to TheMealDB and the original source where available. EcoSwap shows an attributed photo when its reuse is confirmed, or a labeled illustration. Enter servings when the source omits them. Set `MEALDB_API_KEY` in Streamlit secrets or as an environment variable for a production supporter key. The default key `1` is for the educational project. [TheMealDB documentation](https://www.themealdb.com/docs_api_guide.php) · [Terms](https://www.themealdb.com/terms_of_use.php)
+- **Recipe photos:** Tesseract reads printed English text on the app server. Crop closely, then review the extracted ingredients and any uncertain text before importing. Handwriting recognition is outside this version’s supported scope.
+- **Product scans:** point the camera at a barcode for live detection. You can also upload a barcode photo or enter its digits manually. Environmental figures come from the reference data linked by Open Food Facts and may be absent. [Open Food Facts documentation](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/)
+- **Shopping prices:** Open Prices shows contributed observations with a date, currency, and location when available. Coverage varies by product and region. [Open Prices data](https://openfoodfacts.github.io/open-prices/guides/data/)
+- **Saves:** recipe drafts, favorites, and shopping status are kept in the current Streamlit session. Download a cookbook JSON file to restore recipes in a later session. Download the shopping list as a text checklist.
+- **Footprints:** check estimated weights for volume units or bare counts. Coverage is shown next to the recipe total. Swap comparisons keep ingredient weight constant. Taste and cooking properties can differ.
+
+## Project evaluation
 
 **Headline results** (details and every decision in [LOG.md](LOG.md))
 
@@ -30,11 +46,11 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 | AI ingredient matching (food embedding model, top-5 dropdown below 0.80) | Real, measured |
 | CO2e calculation (Agribalyse) | Real |
 | Swaps | Real: curated swaps that fit the dish + AI swaps (meats, fish, cheeses, dairy, fats, cereals; embedding similarity) |
-| Open Food Facts | Real: external validation set + barcode lookup in the app: typed, read live from the camera (QuaggaJS in the browser), or from an uploaded photo (OpenCV) |
+| Open Food Facts | Real: external validation set, live camera or uploaded-photo barcode lookup, manual entry and product search |
 | Feedback form | Real (local CSV; hosted disk is wiped on restart) |
 | Hosting | Real: deployed on Streamlit Community Cloud (19 Nov), checked on 20 Nov |
-| Dish search | Real: TheMealDB (free, no key); the found recipe goes into the editable recipe box (branch `feat/dish-search-and-health`) |
-| Nutrition and healthier swaps | Real: CIQUAL nutrients per 100 g, UK traffic lights, swaps with less saturated fat, salt or sugars in the same food group (same branch) |
+| Dish search | Real: TheMealDB search, type correction, source details and one-click import |
+| Nutrition and healthier swaps | Real: CIQUAL nutrients per 100 g, UK traffic lights, swaps with less saturated fat, salt or sugars in the same food group |
 
 **Done**
 - [x] End-to-end Streamlit app: recipe → matched foods (top-5 dropdown) → CO2e → swaps
@@ -42,10 +58,9 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 - [x] Parser fixes, synonym and typo normalization
 - [x] Dish-aware swaps and AI swaps for any food
 - [x] Open Food Facts used (validation + barcode lookup), with a label audit
-- [x] Feedback form, deployment files, automated tests and CI on every push (including the AI tests): 136 tests on `feat/dish-search-and-health`
-- [x] Search a dish instead of pasting a recipe (TheMealDB), on branch `feat/dish-search-and-health`
-- [x] Health section: nutrition per serving, traffic lights, healthier swaps, and "better for health too" on CO2e swaps (same branch)
-- [x] Barcode scanner: point the camera at a barcode and it is read by itself (or upload a photo); EAN-13/EAN-8/UPC codes go into the barcode box; Nutri-Score shown (branch `feat/barcode-scanner`)
+- [x] Feedback form, deployment files, automated tests and CI on every push (including the AI tests)
+- [x] Search a dish instead of pasting a recipe (TheMealDB)
+- [x] Health section: nutrition per serving, traffic lights, healthier swaps, and "better for health too" on CO2e swaps
 - [x] App deployed on Streamlit Community Cloud and checked (bolognese, typos, OFF and feedback sections)
 
 **To do before 2 December**
@@ -76,10 +91,14 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
+For photo OCR, install Tesseract with English language data (`brew install tesseract` on macOS, or `sudo apt-get
+install tesseract-ocr tesseract-ocr-eng` on Debian/Ubuntu). Community Cloud reads both from `packages.txt`.
+Live barcode scanning runs in the browser with QuaggaJS. Uploaded barcode photos use OpenCV, installed by the Python requirements.
+
 ## How to run
 From the project root, with the venv active:
 ```bash
-streamlit run src/app.py           # the web app: paste a recipe, confirm matches, see footprint and swaps
+streamlit run src/app.py           # EcoSwap: recipe, search, scanning, shopping and cookbook
 python src/pipeline.py             # sample recipe -> matched foods, CO2e per ingredient, total, swaps (AI matcher)
 python src/pipeline.py --keyword   # same, with the keyword baseline
 python src/evaluate.py             # keyword baseline vs AI matcher on the test set (add --dev for the dev set)
@@ -117,10 +136,8 @@ pytest -m "not slow"      # fast tests only: parser, CO2e maths, data files, key
 - `tests/test_recipe_search.py` TheMealDB measures → recipe lines, word-by-word search and ranking, cache, errors
   (no network: `tests/fixtures/mealdb_curry.json` is a stored copy of 8 real curry recipes);
   `tests/test_health.py` the nutrients table, nutrition maths, traffic-light thresholds, healthier swaps.
-- `tests/test_barcode_scan.py` check digits, and reading codes from drawn barcodes and fake phone photos (tilted,
-  blurred, noisy JPEGs made by `tests/barcode_images.py`; skipped where OpenCV is not installed).
-- `tests/test_live_scanner.py` the live scanner in headless Chrome with a fake camera playing generated videos
-  (`tests/live_scanner/`): reads by itself, "Scan another", nothing without a barcode. Needs Chrome and Node 22; slow.
+- `tests/test_app_workflow.py` covers discovery, import, editing, navigation and reopening a saved recipe through the Streamlit app. `tests/test_scanners.py` covers printed-image OCR and photo validation. `tests/test_barcode_scan.py` covers check digits and barcode decoding. Shopping, saved snapshots, price data and swap comparison have focused tests.
+- `tests/test_live_scanner.py` covers live detection in Chrome with simulated camera video (`tests/live_scanner/`). It needs Chrome and Node 22+.
 - GitHub Actions (`.github/workflows/tests.yml`) runs on every push and pull request: the fast tests, and a
   second job that installs the deployed app's dependencies (`src/requirements.txt`, Python 3.12), downloads the
   model and runs **all** tests, including the AI smoke test. A green check means the demo path works with the
@@ -189,11 +206,15 @@ Notes:
 - `src/swaps.py` `suggest_swaps(...)` -> curated swaps that fit the dish + AI swaps (same food group, lower CO2e), biggest emitters first
 - `src/review_swaps.py` writes the swaps of 7 recipes to `data/eval/swap_review.csv` for a human y/n review
 - `src/pipeline.py` runs everything end to end on a sample recipe (command line)
-- `src/app.py` Streamlit UI: dish search or pasted recipe, top-5 food dropdown per line, editable grams, footprint chart, swaps, health section, Open Food Facts barcode, feedback form
-- `src/recipe_search.py` `search_dishes("red thai curry")` and `recipe_lines(meal)`: TheMealDB name search (word by word when the whole name finds nothing), cached in `data/processed/mealdb_cache/`
+- `src/app.py` Streamlit navigation, editor, footprint, product comparison, nutrition and feedback.
+- `src/recipe_workspace.py` recipe draft, row corrections and applied-swap projections using the shared scoring pipeline.
+- `src/discovery_ui.py` recipe search cards and transfer to the workspace.
+- `src/scan_ui.py`, `src/scanners.py` photo review and Tesseract OCR.
+- `src/components/barcode_scanner/` Streamlit component for live detection with vendored QuaggaJS (MIT).
+- `src/barcode_scan.py` OpenCV decoding and check-digit validation for EAN/UPC barcodes.
+- `src/kitchen_ui.py`, `src/kitchen_lists.py`, `src/shopping_products.py` shopping, session cookbook and Open Prices observations.
+- `src/recipe_search.py` `search_dishes("red thai curry")` and `recipe_lines(meal)`: TheMealDB name search (whole name, individual words, and closest title words), cached in `data/processed/mealdb_cache/`
 - `src/build_nutrients.py` builds `data/index/nutrients.csv` from CIQUAL
-- `src/components/barcode_scanner/` live camera scanner (a Streamlit component, no build step): QuaggaJS 0.12.1 (MIT, vendored with its licence) reads the video; a code is sent once the same valid code is read twice
-- `src/barcode_scan.py` `read_barcodes(photo)`: EAN-13/EAN-8/UPC-A/UPC-E codes from an uploaded photo with OpenCV, check digits verified
 - `src/health.py` `recipe_nutrition`, `traffic_lights`, `healthier_swaps`, `annotate_swaps` (does a CO2e swap also help health?)
 - `src/feedback.py` saves tester feedback to `data/feedback/feedback.csv` (not in git)
 - `src/normalize.py` synonyms and typo correction before the AI matcher

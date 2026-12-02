@@ -1,21 +1,24 @@
 [theme]
 base = "light"
-primaryColor = "#265743"
-backgroundColor = "#FFF1E7"
-secondaryBackgroundColor = "#FFFBF6"
+primaryColor = "#234B36"
+backgroundColor = "#F8F3E8"
+secondaryBackgroundColor = "#FFFCF4"
 textColor = "#262521"
-borderColor = "#C7B4A8"
+borderColor = "#C8CABA"
 font = "Times New Roman, Times, serif"
 baseFontSize = 17
 headingFontSizes = ["2.9rem", "1.8rem", "1.55rem"]
 headingFontWeights = [600, 700, 700]
 metricValueFontSize = "1.9rem"
 metricValueFontWeight = 700
-baseRadius = "0.2rem"
+baseRadius = "0.5rem"
 showWidgetBorder = true
 showSidebarBorder = true
 orangeColor = "#8A4B18"
 
 [theme.sidebar]
-backgroundColor = "#FCEDE2"
-secondaryBackgroundColor = "#FFFBF6"
+backgroundColor = "#EBEEE2"
+secondaryBackgroundColor = "#FFFCF4"
+
+[client]
+toolbarMode = "minimal"

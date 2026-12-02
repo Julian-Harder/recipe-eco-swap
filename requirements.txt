@@ -4,7 +4,7 @@ jupyter
 duckdb
 requests
 sentence-transformers
-streamlit
+streamlit>=1.55,<2
 pytest
 opencv-python-headless>=4.10
-pillow
+Pillow
