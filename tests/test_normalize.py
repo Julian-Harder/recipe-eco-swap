@@ -56,3 +56,8 @@ def test_correct_words_are_left_alone(name, vocab):
 def test_synonyms_before_typos(vocab):
     # Without the synonym step, "scallions" would be "corrected" to a seafood.
     assert normalize_name("scallions", vocab) == "spring onion"
+
+
+def test_spaghetti_alias_leaves_squash_intact():
+    assert normalize_name("spaghetti") == "dried pasta raw"
+    assert normalize_name("spaghetti squash") == "spaghetti squash"

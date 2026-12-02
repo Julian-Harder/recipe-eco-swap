@@ -30,6 +30,9 @@ def check_demo_result(scored, total, swaps, expected_total, tolerance):
     assert str(beef["food"]).startswith("Beef, minced steak")
     assert beef["share"] > 0.8
 
+    pasta = scored[scored["line"].str.contains("spaghetti")].iloc[0]
+    assert pasta["food_code"] == "9810"
+
     # 4. A swap for beef exists and every suggested swap actually saves CO2e.
     assert any(s["from"] == "beef mince" for s in swaps)
     assert all(s["kg_co2e_saved"] > 0 for s in swaps)
