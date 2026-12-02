@@ -16,6 +16,7 @@ from foods import load_foods, same_food  # noqa: E402
 from health import (LABELS, NUTRIENTS, UNITS, annotate_swaps, describe_change, healthier_swaps,  # noqa: E402
                     light_word, load_nutrients, recipe_nutrition, traffic_lights)
 from match import AIMatcher, KeywordMatcher, load_categories  # noqa: E402
+from normalize import ingredient_proxy_code  # noqa: E402
 from off_api import get_product  # noqa: E402
 from pipeline import SAMPLE_RECIPE  # noqa: E402
 from recipe_workspace import (MAX_GRAMS, MAX_LINE, MAX_ROWS, MAX_TITLE, comparison, describe_row,  # noqa: E402
@@ -53,6 +54,8 @@ def load_ai():
 def candidates_for(name, matcher, keyword):
     if not name:
         return []
+    if proxy_code := ingredient_proxy_code(name):
+        return [(proxy_code, 0.0)]  # require the user to confirm this proxy
     if matcher is not None:
         return matcher.top_k(name, 5)
     code, score = keyword.match_food(name)
@@ -220,6 +223,9 @@ def render_editor(recipe, matcher, foods, categories, keyword):
             labels = {code: foods.at[code, "name"] for code, _ in candidates}
             if info["food_code"]:
                 labels.setdefault(info["food_code"], info["food"])
+            proxy_code = ingredient_proxy_code(parsed_name)
+            if proxy_code in labels:
+                labels[proxy_code] += " (Pecorino proxy)"
             labels[ALL_FOODS] = "Search all Agribalyse foods"
             labels[SKIP] = "Exclude from footprint"
             selected = SKIP if row["match_confirmed"] and row["food_code"] is None else info["food_code"]
@@ -228,6 +234,8 @@ def render_editor(recipe, matcher, foods, categories, keyword):
                 "Matched food", options, index=options.index(selected) if selected else None,
                 disabled=not parsed_name, format_func=labels.get, key=food_key,
                 placeholder="Choose a food match", on_change=set_match, args=(row, food_key),
+                help=("Agribalyse has no exact Pecorino entry. Choose the sheep’s-milk cheese proxy to include "
+                      "an approximation, or search for another food." if proxy_code else None),
             )
             if pick == ALL_FOODS:
                 manual_key = f"manual_{base}"
@@ -252,13 +260,17 @@ def describe_recipe(recipe, matcher, foods, categories, keyword):
 
 def render_footprint(scored, total, servings, modified_total, applied):
     st.header("Recipe footprint", anchor=False)
-    counted = scored.dropna(subset=["kg_co2e"]).sort_values("kg_co2e", ascending=False)
+    counted = scored.dropna(subset=["kg_co2e"]).sort_values("kg_co2e", ascending=False, kind="stable")
+    partial = len(counted) < len(scored)
     with st.container(key="footprint-metrics"):
         m1, m2, m3 = st.columns(3, gap=None)
-        m1.metric("Whole recipe", f"{total:.2f} kg CO₂e" if len(counted) else "—")
-        m2.metric("Per serving", f"{total / servings:.2f} kg CO₂e" if len(counted) and servings else "—")
+        m1.metric("Estimated subtotal" if partial else "Whole recipe",
+                  f"{total:.2f} kg CO₂e" if len(counted) else "—")
+        m2.metric("Subtotal per serving" if partial else "Per serving",
+                  f"{total / servings:.2f} kg CO₂e" if len(counted) and servings else "—")
         with m3.container(key="swap-estimate"):
-            st.metric("With your swaps", f"{modified_total:.2f} kg CO₂e" if applied else "—",
+            st.metric("Subtotal with swaps" if partial else "With your swaps",
+                      f"{modified_total:.2f} kg CO₂e" if applied else "—",
                       delta=f"{total - modified_total:.2f} kg saved" if applied else None,
                       delta_color="normal")
     st.caption(f"Agribalyse estimate · {len(counted)} of {len(scored)} ingredients included.")
@@ -268,15 +280,19 @@ def render_footprint(scored, total, servings, modified_total, applied):
         occurrences = chart_data.groupby("line").cumcount().add(1).astype(str)
         chart_data.loc[duplicate, "line"] += " (" + occurrences[duplicate] + ")"
         chart = (alt.Chart(chart_data).mark_bar(color=BAR_COLOR, size=16, cornerRadiusEnd=3).encode(
-            x=alt.X("kg_co2e:Q", title="kg CO₂e"), y=alt.Y("line:N", sort="-x", title=None),
+            x=alt.X("kg_co2e:Q", title="kg CO₂e by ingredient", axis=alt.Axis(tickCount=6)),
+            y=alt.Y("line:N", sort=chart_data["line"].tolist(), title=None),
             tooltip=[alt.Tooltip("line:N", title="Ingredient"), alt.Tooltip("food:N", title="Matched food"),
                      alt.Tooltip("kg_co2e:Q", title="kg CO₂e", format=".2f"),
                      alt.Tooltip("share:Q", title="Share of total", format=".0%")]
-        ).properties(height=max(104, 27 * len(counted))).configure_axis(
+        ).properties(
+            height=alt.Step(32),
+            autosize=alt.AutoSizeParams(type="fit-x", contains="padding", resize=True),
+        ).configure_axis(
             labelFont="Georgia", titleFont="Georgia", labelFontSize=13, titleFontSize=14,
             labelColor="#4F453F", titleColor="#4F453F", gridOpacity=0.23, domain=False
-        ).configure_axisY(labelLimit=150).configure_view(stroke=None))
-        st.altair_chart(chart)
+        ).configure_axisY(labelLimit=150, labelOverlap=False).configure_view(stroke=None))
+        st.altair_chart(chart, width="stretch")
         with st.expander("Footprint details"):
             table = counted[["line", "food", "grams", "co2_kg_per_kg", "kg_co2e", "match_score"]]
             st.dataframe(table, hide_index=True, column_config={

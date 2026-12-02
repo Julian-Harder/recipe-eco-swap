@@ -16,6 +16,7 @@ from recipe_search import (RecipeServiceError, discover_dishes, flatten, query_w
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "mealdb_curry.json").read_text(encoding="utf-8"))
 SPAGHETTI = json.loads((Path(__file__).parent / "fixtures" / "mealdb_spaghetti.json").read_text(encoding="utf-8"))
+CARBONADA = {"idMeal": "53141", "strMeal": "Carbonada Criolla", "strIngredient1": "Beef", "strMeasure1": "500g"}
 
 
 class FakeResponse:
@@ -37,7 +38,7 @@ def fake_get(tmp_path, monkeypatch):
 
     def get(url, params=None, **kwargs):
         query_type, term = next(iter(params.items()))
-        candidates = FIXTURE["meals"] + SPAGHETTI["meals"]
+        candidates = FIXTURE["meals"] + SPAGHETTI["meals"] + [CARBONADA]
         if query_type == "s":
             calls.append(term)
             meals = [m for m in candidates if term in m["strMeal"].casefold()]
@@ -172,6 +173,39 @@ def test_mixed_typo_prefers_a_title_containing_both_terms(fake_get):
     assert not results.broadened
     assert [meal["name"] for meal in results.meals] == ["Spaghetti alla Carbonara"]
     assert "first-letter:s" not in fake_get.calls
+
+
+@pytest.mark.parametrize("query,correction", [
+    ("carbonara sphaghetti", "carbonara spaghetti"),
+    ("carbonara spaghetti", None),
+    ("carbonara alla spaghetti", None),
+])
+def test_carbonara_search_handles_reverse_order_and_an_optional_word(query, correction, fake_get):
+    result = discover_dishes(query, get=fake_get)
+    assert [meal["name"] for meal in result.meals] == ["Spaghetti alla Carbonara"]
+    assert result.corrected_query == correction and not result.broadened
+    assert len(fake_get.calls) <= 4
+    if correction:
+        assert correction not in fake_get.calls  # The anchored result already has both words.
+
+
+def test_optional_provider_failure_keeps_complete_dish_result(fake_get):
+    def get(url, params, **kwargs):
+        if params == {"s": "sphaghetti"}:
+            raise requests.Timeout()
+        return fake_get(url, params=params, **kwargs)
+
+    result = discover_dishes("carbonara sphaghetti", get=get)
+    assert result.corrected_query == "carbonara spaghetti"
+    assert [meal["name"] for meal in result.meals] == ["Spaghetti alla Carbonara"]
+
+
+@pytest.mark.parametrize("query", ["carbonary", "carbonary reciepy"])
+def test_tail_typo_prefers_stronger_interior_match_across_titles(query, fake_get):
+    result = discover_dishes(query, get=fake_get)
+    assert result.corrected_query == "carbonara" and not result.broadened
+    assert [meal["name"] for meal in result.meals] == ["Spaghetti alla Carbonara"]
+    assert "first-letter:c" in fake_get.calls and "carbona" in fake_get.calls
 
 
 def test_occurring_word_without_full_phrase_is_broadened(fake_get):

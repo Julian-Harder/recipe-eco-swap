@@ -66,7 +66,7 @@ def test_discover_import_edit_and_reopen(monkeypatch, tmp_path):
     first_grams = next(widget for widget in app.number_input if widget.label == "Grams")
     first_grams.set_value(800.0).run()
     assert not app.exception and app.session_state.recipe["rows"][0]["grams"] == 800.0
-    assert any(metric.label == "Whole recipe" and "kg CO₂e" in metric.value for metric in app.metric)
+    assert any(metric.label == "Estimated subtotal" and "kg CO₂e" in metric.value for metric in app.metric)
 
     navigate("Shopping List")
     assert any("Shopping List" == header.value for header in app.header)
@@ -117,3 +117,43 @@ def test_live_barcode_preserves_manual_lookup_on_reruns(monkeypatch):
     app.run()
     assert not app.exception and looked_up[-1] == "3017620422003"
     assert app.text_input(key="product_scan_manual").value == "3017620422003"
+
+
+def test_carbonara_chart_has_separate_ranked_rows_and_labels_partial_total(monkeypatch):
+    pytest.importorskip("streamlit")
+    pytest.importorskip("altair")
+    from streamlit.testing.v1 import AppTest
+
+    import match
+    from recipe_search import flatten, recipe_lines
+    from recipe_workspace import new_recipe
+
+    def offline_matcher(_foods):
+        raise OSError("Model is covered by the dedicated AI pipeline tests")
+
+    monkeypatch.setattr(match, "AIMatcher", offline_matcher)
+    app = AppTest.from_file(str(ROOT / "src" / "app.py"), default_timeout=15).run()
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "mealdb_spaghetti.json").read_text())
+    meal = flatten(next(meal for meal in fixture["meals"] if meal["idMeal"] == "52982"))
+    recipe = new_recipe(meal["name"], recipe_lines(meal), servings=4)
+    manual_matches = {"320 g spaghetti": "9810", "6 egg yolks": "22002", "150 g bacon": "28727"}
+    for row in recipe["rows"]:
+        if food_code := manual_matches.get(row["line"]):
+            row.update(food_code=food_code, match_confirmed=True)
+    app.session_state["recipe"] = recipe
+    app.session_state["recipe_revision"] += 1
+    app.run()
+    assert not app.exception
+
+    chart = json.loads(app.get("vega_lite_chart")[0].proto.spec)
+    assert chart["height"] == {"step": 32}
+    assert chart["autosize"]["type"] == "fit-x"
+    assert chart["encoding"]["y"]["sort"] == ["150 g bacon", "320 g spaghetti", "6 egg yolks"]
+    assert app.metric[0].label == "Estimated subtotal" and app.metric[0].value == "2.10 kg CO₂e"
+
+    cheese_id = next(row["id"] for row in recipe["rows"] if row["line"] == "50 g pecorino")
+    cheese = app.selectbox(key=f"food_1_{cheese_id}")
+    assert cheese.value is None
+    assert any("(Pecorino proxy)" in option for option in cheese.options)
+    cheese.set_value("12827").run()
+    assert not app.exception and app.metric[0].value == "2.38 kg CO₂e"

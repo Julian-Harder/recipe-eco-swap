@@ -28,13 +28,14 @@ MAX_RESULTS = 10
 MAX_QUERY_LENGTH = 80
 MAX_WORD_QUERIES = 4
 MAX_LETTER_QUERIES = 2
+MAX_PREFIX_QUERIES = 1
 SEARCH_TIMEOUT_SECONDS = 8
 CACHE_TTL_SECONDS = 86_400
 EMPTY_CACHE_TTL_SECONDS = 1_800
 
 # Words that do not help find a dish ("recipe for an easy chicken curry").
 STOPWORDS = {"a", "an", "the", "and", "with", "of", "in", "for", "recipe", "recipes", "easy", "quick",
-             "simple", "best", "homemade", "style", "my", "how", "to", "make"}
+             "simple", "best", "homemade", "style", "my", "how", "to", "make", "reciepy"}
 # Measures that are not an amount: the ingredient is kept and the app asks for the grams.
 TO_TASTE = re.compile(r"\b(?:to taste|season(?:ing)?|as needed|as required|optional)\b", re.I)
 TO_SERVE = re.compile(r"\b(?:to serve|to garnish|garnish|for garnish|for serving|topping)\b", re.I)
@@ -216,6 +217,13 @@ def _closest_word(word: str, candidates: set[str]) -> str:
     return correction if score >= 0.75 else word
 
 
+def _needs_prefix_search(word: str, candidate: str) -> bool:
+    """Expand a weak trailing-letter match to titles that start with another word."""
+    return len(word) >= 7 and (word == candidate or (
+        candidate.startswith(word[:-2]) and SequenceMatcher(None, word, candidate).ratio() < 0.85
+    ))
+
+
 def _initial(word: str) -> str | None:
     first = unicodedata.normalize("NFKD", word[0])[0]
     return first if first in "abcdefghijklmnopqrstuvwxyz" else None
@@ -241,8 +249,17 @@ def discover_dishes(query: str, get=None, limit: int = MAX_RESULTS, *, api_key: 
         raise RecipeServiceError("TheMealDB API key is invalid. Check the app configuration.")
     deadline = time.monotonic() + SEARCH_TIMEOUT_SECONDS
 
-    def fetch(term: str, query_type: str = "s") -> list[dict]:
-        return _usable_meals(_cached_get(term, get, query_type, key, deadline))
+    provider_error = None
+
+    def fetch(term: str, query_type: str = "s", *, optional: bool = False) -> list[dict]:
+        nonlocal provider_error
+        try:
+            return _usable_meals(_cached_get(term, get, query_type, key, deadline))
+        except RecipeServiceError as exc:
+            if not optional:
+                raise
+            provider_error = exc
+            return []
 
     phrase_meals = fetch(query)
     if phrase_meals:
@@ -252,22 +269,36 @@ def discover_dishes(query: str, get=None, limit: int = MAX_RESULTS, *, api_key: 
     words = query_words(query, longest_first=False)
     fallback = [word for word in query_words(query) if word != query]
     for word in fallback[:MAX_WORD_QUERIES]:
-        for meal in fetch(word):
+        for meal in fetch(word, optional=True):
             found.setdefault(meal["id"], meal)
 
     known_words = _title_words(found.values())
     missing = [word for word in words if len(word) >= 4 and word not in known_words]
     corrected = {word: _closest_word(word, known_words) for word in missing}
+    anchored_query = " ".join(corrected.get(word, word) for word in words)
+    if found:
+        correction = anchored_query if any(word != candidate for word, candidate in corrected.items()) else None
+        anchored = _fallback_results(found, anchored_query, limit, correction)
+        if not anchored.broadened:
+            return anchored
+
     unresolved = [word for word, candidate in corrected.items() if word == candidate]
     fuzzy_meals = []
     initials = list(dict.fromkeys(letter for word in unresolved if (letter := _initial(word))))
     for letter in initials[:MAX_LETTER_QUERIES]:
-        fuzzy_meals.extend(fetch(letter, "f"))
+        fuzzy_meals.extend(fetch(letter, "f", optional=True))
     candidates = known_words | _title_words(fuzzy_meals)
+    prefix_words = [word for word in unresolved if _needs_prefix_search(word, _closest_word(word, candidates))]
+    for word in prefix_words[:MAX_PREFIX_QUERIES]:
+        # Name search matches interior words, where first-letter search cannot see them.
+        fuzzy_meals.extend(fetch(word[:-2], optional=True))
+    candidates.update(_title_words(fuzzy_meals))
     for word in unresolved:
         corrected[word] = _closest_word(word, candidates)
     replacements = {word: replacement for word, replacement in corrected.items() if word != replacement}
     if not replacements:
+        if not found and provider_error is not None:
+            raise provider_error
         return _fallback_results(found, query, limit)
 
     corrected_query = " ".join(replacements.get(word, word) for word in words)
@@ -277,9 +308,11 @@ def discover_dishes(query: str, get=None, limit: int = MAX_RESULTS, *, api_key: 
             found.setdefault(meal["id"], meal)
     # The first-letter list includes titles starting with the typo's initial.
     # Search the corrected phrase once to also find titles such as Syrian Spaghetti.
-    corrected_meals = fetch(corrected_query)
+    corrected_meals = fetch(corrected_query, optional=True)
     if corrected_meals:
         return DishSearch(rank(corrected_meals, corrected_query)[:limit], corrected_query)
+    if not found and provider_error is not None:
+        raise provider_error
     return _fallback_results(found, corrected_query, limit, corrected_query)
 
 

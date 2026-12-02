@@ -8,6 +8,7 @@ Only the fast tests:         pytest -m "not slow"
 The keyword version runs anywhere (no model needed). The AI version is the real demo path; it loads
 jonny9f/food_embeddings (438 MB, downloaded on first use) and is skipped when that is not possible.
 """
+import math
 import os
 
 import pytest
@@ -95,3 +96,15 @@ def test_ai_matcher_abstains_on_unknown_food(ai_matcher):
     # xanthan gum is not in Agribalyse: better no answer than a wrong one.
     code, _ = ai_matcher.match_food("xanthan gum")
     assert code is None
+
+
+@pytest.mark.slow
+def test_carbonara_yolks_and_plain_salt_use_appropriate_entries(ai_matcher):
+    scored, _, _ = run("320 g spaghetti\n6 egg yolks\nsalt, to taste\n150 g bacon\n50 g pecorino\nblack pepper, to taste",
+                       ai_matcher)
+    rows = scored.set_index("line")
+    assert rows.at["6 egg yolks", "food_code"] == "22002"
+    assert rows.at["6 egg yolks", "grams"] == 102
+    assert rows.at["salt, to taste", "food_code"] == "11017"
+    assert math.isnan(rows.at["salt, to taste", "kg_co2e"])
+    assert rows.at["50 g pecorino", "food_code"] is None

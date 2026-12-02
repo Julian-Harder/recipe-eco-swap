@@ -1,7 +1,7 @@
 """Unit tests for src/normalize.py: synonyms and typo correction before the AI matcher."""
 import pytest
 
-from normalize import apply_synonyms, build_vocabulary, correct_typos, normalize_name
+from normalize import apply_synonyms, build_vocabulary, correct_typos, ingredient_proxy_code, normalize_name
 
 
 @pytest.fixture(scope="module")
@@ -61,3 +61,23 @@ def test_synonyms_before_typos(vocab):
 def test_spaghetti_alias_leaves_squash_intact():
     assert normalize_name("spaghetti") == "dried pasta raw"
     assert normalize_name("spaghetti squash") == "spaghetti squash"
+
+
+def test_plain_salt_alias_leaves_seasoned_salt_intact():
+    assert normalize_name("salt") == normalize_name("table salt")
+    assert normalize_name("salt").startswith("salt white")
+    assert normalize_name("celery salt") == "celery salt"
+    assert normalize_name("sea salt") == "sea salt"
+
+
+@pytest.mark.parametrize("name", ["pecorino", "Pecorino Romano", "grated pecorino romano cheese"])
+def test_pecorino_can_use_an_explicit_sheep_cheese_proxy(name, foods):
+    code = ingredient_proxy_code(name)
+    assert code == "12827"
+    assert foods.at[code, "name"] == "Semi-hard cheese, from ewe's milk"
+    assert "pecorino" in normalize_name(name)
+
+
+@pytest.mark.parametrize("name", ["pecorino sauce", "romano cheese", "parmesan", ""])
+def test_unrelated_names_do_not_get_the_pecorino_proxy(name):
+    assert ingredient_proxy_code(name) is None

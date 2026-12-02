@@ -27,6 +27,9 @@ WORKING = [
     ("2 x 150g salmon fillets", 300, "salmon fillets"),
     ("400g can chopped tomatoes", 400, "can chopped tomatoes"),
     ("2 chicken breasts", 340, "chicken breasts"),
+    ("6 egg yolks", 102, "egg yolks"),
+    ("2 large egg yolks", 34, "large egg yolks"),
+    ("60 g egg yolks", 60, "egg yolks"),
     # Units and spellings from TheMealDB recipes (src/recipe_search.py)
     ("1 lb chicken thighs", 454, "chicken thighs"),
     ("2 lbs sirloin steak tips", 908, "sirloin steak tips"),
