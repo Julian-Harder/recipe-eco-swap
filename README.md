@@ -122,7 +122,7 @@ The app is hosted so testers outside the team can use it (course level 4): **htt
   It is a slim list with CPU-only PyTorch; keep it in sync if the app needs a new package.
 - **First load** downloads the 438 MB model (a few minutes). The app sleeps after a period without visitors;
   open it some minutes before a demo to wake it up.
-- **Feedback:** testers fill in section 5 of the app. The hosted disk is wiped on restart, so download the CSV
+- **Feedback:** testers fill in **Tell us what you think**. The hosted disk is wiped on restart, so download the CSV
   from the sidebar (*For the team*) after every test session and copy the findings into `LOG.md`.
 
 ## Data
