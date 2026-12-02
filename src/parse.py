@@ -7,6 +7,10 @@ UNIT_GRAMS = {
     "tbsp": 15, "tsp": 5, "cup": 240, "clove": 5, "pinch": 0.5,
     # Container and handful units. A standard can/tin is 400 g; herbs come in ~30 g bunches.
     "can": 400, "bunch": 30, "handful": 30, "slice": 30,
+    # Imperial weights, common in TheMealDB recipes (src/recipe_search.py).
+    "lb": 454, "oz": 28,
+    # Small items counted by the piece ("3 sprigs thyme", "4 leaves lime", "1 stick cinnamon").
+    "sprig": 1, "leaf": 0.5, "stick": 3,
 }
 
 # A "head" depends on the vegetable. First keyword match wins; otherwise DEFAULT_HEAD_GRAMS.
@@ -20,6 +24,7 @@ UNIT_ALIASES = {
     "ml": "ml", "millilitre": "ml", "milliliter": "ml", "millilitres": "ml", "milliliters": "ml",
     "l": "l", "litre": "l", "liter": "l", "litres": "l", "liters": "l",
     "tbsp": "tbsp", "tbs": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
+    "tblsp": "tbsp", "tbls": "tbsp", "tbl": "tbsp",  # TheMealDB spellings
     "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp",
     "cup": "cup", "cups": "cup",
     "clove": "clove", "cloves": "clove",
@@ -27,9 +32,12 @@ UNIT_ALIASES = {
     "piece": "piece", "pieces": "piece", "pc": "piece", "pcs": "piece",
     "can": "can", "cans": "can", "tin": "can", "tins": "can",
     "bunch": "bunch", "bunches": "bunch",
-    "handful": "handful", "handfuls": "handful",
+    "handful": "handful", "handfuls": "handful", "handfull": "handful", "handfulls": "handful",
+    "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
+    "oz": "oz", "ounce": "oz", "ounces": "oz",
     "slice": "slice", "slices": "slice",
     "head": "head", "heads": "head",
+    "sprig": "sprig", "sprigs": "sprig", "leaf": "leaf", "leaves": "leaf", "stick": "stick", "sticks": "stick",
 }
 
 # Endings that are not part of the ingredient: "salt to taste" -> "salt".
@@ -37,6 +45,9 @@ TRAILING_NOISE = re.compile(r"\s*(?:\(optional\)|,?\s*to taste|,?\s*to serve|,?\
 
 # Default weight of one item when a line gives a bare count ("2 eggs"). First keyword match wins.
 PIECE_GRAMS = {
+    # Specific names first, so "spring onion" is not weighed as an onion or "lime leaves" as a lime.
+    "spring onion": 15, "scallion": 15, "lime lea": 0.5, "kaffir": 0.5, "makrut": 0.5, "bay lea": 0.5,
+    "chilli": 10, "chili": 10, "scotch bonnet": 10, "cinnamon stick": 3, "lime": 70, "lemon": 100,
     "egg": 50, "garlic": 5, "onion": 150, "shallot": 40, "carrot": 80, "tomato": 120,
     "potato": 170, "pepper": 150, "avocado": 170, "banana": 120, "chicken breast": 170,
 }
