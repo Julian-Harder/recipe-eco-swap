@@ -10,3 +10,5 @@ altair
 pandas
 numpy
 requests
+opencv-python-headless>=4.10  # barcode scanner (src/barcode_scan.py); no system libraries needed
+pillow

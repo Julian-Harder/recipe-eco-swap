@@ -4,6 +4,7 @@ the nutrition per serving, and lower-impact and healthier swaps.
 Run from the project root:
     streamlit run src/app.py
 """
+import hashlib
 import sys
 from pathlib import Path
 
@@ -267,9 +268,44 @@ else:
 
 # 4. A real packaged product from Open Food Facts, compared with our category-level estimate
 st.subheader("Check a packaged product (Open Food Facts)")
-st.caption("Type the barcode of a product you have at home. Open Food Facts contributors link products to an "
-           "Agribalyse food; we show their figure next to what our matcher picks from the product's name.")
-barcode = st.text_input("Barcode", placeholder="e.g. 5000159484695", max_chars=14)
+st.caption("Scan or type the barcode of a product you have at home. Open Food Facts contributors link products to "
+           "an Agribalyse food; we show their figure next to what our matcher picks from the product's name.")
+# Scanning fills the barcode box below, which runs the same lookup as a typed barcode.
+if "barcode" not in st.session_state:
+    st.session_state["barcode"] = ""
+scan_cam, scan_upload = st.columns(2)
+use_camera = scan_cam.toggle("Scan with the camera",
+                             help="Hold the barcode flat and close, so it fills about a third of the picture.")
+shot = scan_cam.camera_input("Photo of the barcode", label_visibility="collapsed") if use_camera else None
+upload = scan_upload.file_uploader("Or upload a photo of the barcode", type=["jpg", "jpeg", "png", "webp"],
+                                   help="On a phone this can open the back camera, which focuses better.")
+for source in (shot, upload):
+    if source is None:
+        continue
+    source_id = getattr(source, "file_id", None) or hashlib.sha1(source.getvalue()).hexdigest()
+    if st.session_state.get("last_scan") != source_id:  # a new photo: read it once, not on every rerun
+        st.session_state["last_scan"] = source_id
+        try:
+            from barcode_scan import read_barcodes
+
+            found = read_barcodes(source)
+        except ImportError:
+            st.session_state["scan_message"] = ("error", "The barcode scanner is not installed here "
+                                                "(opencv-python-headless). Type the number instead.")
+        except ValueError:
+            st.session_state["scan_message"] = ("error", "That file is not an image.")
+        else:
+            if found:
+                st.session_state["barcode"] = found[0]
+                st.session_state["scan_message"] = ("success", f"Barcode read: {found[0]}")
+            else:
+                st.session_state["scan_message"] = (
+                    "warning", "No barcode found in that photo. Try again closer, flat and in good light, "
+                               "or type the number under the barcode.")
+    kind, text = st.session_state.get("scan_message", (None, None))
+    if kind:
+        getattr(st, kind)(text)
+barcode = st.text_input("Barcode", key="barcode", placeholder="e.g. 5000159484695", max_chars=14)
 if barcode.strip():
     from off_api import get_product
 
@@ -297,6 +333,8 @@ if barcode.strip():
                 st.write("No Agribalyse link for this product yet.")
             if product.get("eco_grade"):
                 st.write(f"Eco-Score: {str(product['eco_grade']).upper()}")
+            if product.get("nutriscore_grade") and str(product["nutriscore_grade"]).lower() in "abcde":
+                st.write(f"Nutri-Score: {str(product['nutriscore_grade']).upper()}")
         with c2:
             st.markdown("**Our matcher picks (from the name)**")
             code, match_score = matcher.match_food(name) if name != "(no name)" else (None, 0.0)
