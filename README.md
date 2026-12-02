@@ -30,7 +30,7 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 | AI ingredient matching (food embedding model, top-5 dropdown below 0.80) | Real, measured |
 | CO2e calculation (Agribalyse) | Real |
 | Swaps | Real: curated swaps that fit the dish + AI swaps (meats, fish, cheeses, dairy, fats, cereals; embedding similarity) |
-| Open Food Facts | Real: external validation set + barcode lookup in the app, typed or scanned from a photo or the camera (OpenCV) |
+| Open Food Facts | Real: external validation set + barcode lookup in the app: typed, read live from the camera (QuaggaJS in the browser), or from an uploaded photo (OpenCV) |
 | Feedback form | Real (local CSV; hosted disk is wiped on restart) |
 | Hosting | Real: deployed on Streamlit Community Cloud (19 Nov), checked on 20 Nov |
 | Dish search | Real: TheMealDB (free, no key); the found recipe goes into the editable recipe box (branch `feat/dish-search-and-health`) |
@@ -45,7 +45,7 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 - [x] Feedback form, deployment files, automated tests and CI on every push (including the AI tests): 136 tests on `feat/dish-search-and-health`
 - [x] Search a dish instead of pasting a recipe (TheMealDB), on branch `feat/dish-search-and-health`
 - [x] Health section: nutrition per serving, traffic lights, healthier swaps, and "better for health too" on CO2e swaps (same branch)
-- [x] Barcode scanner: camera or photo upload reads EAN-13/EAN-8/UPC codes into the barcode box; Nutri-Score shown (branch `feat/barcode-scanner`)
+- [x] Barcode scanner: point the camera at a barcode and it is read by itself (or upload a photo); EAN-13/EAN-8/UPC codes go into the barcode box; Nutri-Score shown (branch `feat/barcode-scanner`)
 - [x] App deployed on Streamlit Community Cloud and checked (bolognese, typos, OFF and feedback sections)
 
 **To do before 2 December**
@@ -119,6 +119,8 @@ pytest -m "not slow"      # fast tests only: parser, CO2e maths, data files, key
   `tests/test_health.py` the nutrients table, nutrition maths, traffic-light thresholds, healthier swaps.
 - `tests/test_barcode_scan.py` check digits, and reading codes from drawn barcodes and fake phone photos (tilted,
   blurred, noisy JPEGs made by `tests/barcode_images.py`; skipped where OpenCV is not installed).
+- `tests/test_live_scanner.py` the live scanner in headless Chrome with a fake camera playing generated videos
+  (`tests/live_scanner/`): reads by itself, "Scan another", nothing without a barcode. Needs Chrome and Node 22; slow.
 - GitHub Actions (`.github/workflows/tests.yml`) runs on every push and pull request: the fast tests, and a
   second job that installs the deployed app's dependencies (`src/requirements.txt`, Python 3.12), downloads the
   model and runs **all** tests, including the AI smoke test. A green check means the demo path works with the
@@ -190,7 +192,8 @@ Notes:
 - `src/app.py` Streamlit UI: dish search or pasted recipe, top-5 food dropdown per line, editable grams, footprint chart, swaps, health section, Open Food Facts barcode, feedback form
 - `src/recipe_search.py` `search_dishes("red thai curry")` and `recipe_lines(meal)`: TheMealDB name search (word by word when the whole name finds nothing), cached in `data/processed/mealdb_cache/`
 - `src/build_nutrients.py` builds `data/index/nutrients.csv` from CIQUAL
-- `src/barcode_scan.py` `read_barcodes(photo)`: EAN-13/EAN-8/UPC-A/UPC-E codes from a photo with OpenCV, check digits verified
+- `src/components/barcode_scanner/` live camera scanner (a Streamlit component, no build step): QuaggaJS 0.12.1 (MIT, vendored with its licence) reads the video; a code is sent once the same valid code is read twice
+- `src/barcode_scan.py` `read_barcodes(photo)`: EAN-13/EAN-8/UPC-A/UPC-E codes from an uploaded photo with OpenCV, check digits verified
 - `src/health.py` `recipe_nutrition`, `traffic_lights`, `healthier_swaps`, `annotate_swaps` (does a CO2e swap also help health?)
 - `src/feedback.py` saves tester feedback to `data/feedback/feedback.csv` (not in git)
 - `src/normalize.py` synonyms and typo correction before the AI matcher

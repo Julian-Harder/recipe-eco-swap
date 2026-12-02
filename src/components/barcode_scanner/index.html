@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<!--
+  Live barcode scanner for the Streamlit app (src/app.py, "Scan with the camera").
+
+  Shows the back camera and reads EAN-13 / EAN-8 / UPC-A / UPC-E codes from the video by itself, with QuaggaJS 0.12.1
+  (MIT, https://github.com/serratus/quaggaJS; minified file and licence in this folder). Quagga first locates the
+  barcode in the frame, so a label on coloured or dark packaging, tilted or slightly blurred, is still read; we tried
+  html5-qrcode first and it read none of 30 such test frames (Quagga: 25, all correct). See LOG.md.
+
+  A code is sent to Python only when the same valid code (right check digit) has been read twice among the last few
+  reads; then scanning pauses until "Scan another" is pressed.
+
+  It talks to Streamlit with the plain component protocol (the messages streamlit-component-lib sends), so it needs
+  no build step: componentReady, setFrameHeight, and setComponentValue with {code, format, at}.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font-family: "Times New Roman", Times, serif; color: #262521; }
+  #reader { position: relative; width: 100%; max-width: 480px; border: 1px solid #c7b4a8; background: #000;
+            min-height: 120px; overflow: hidden; }
+  #reader video { width: 100%; display: block; }
+  #reader canvas { display: none; }  /* Quagga's debug drawing */
+  #aim { position: absolute; left: 8%; right: 8%; top: 30%; bottom: 30%; border: 2px solid rgba(255, 255, 255, 0.85);
+         border-radius: 4px; pointer-events: none; }
+  #status { font-size: 16px; padding: 0.45rem 0 0.2rem; min-height: 1.3em; }
+  #status.ok { color: #265743; font-weight: 700; }
+  #status.error { color: #8a4b18; }
+  button { font: inherit; font-size: 15px; margin-top: 0.3rem; padding: 0.3rem 0.8rem; border: 1px solid #265743;
+           background: #fffbf6; color: #265743; border-radius: 0.2rem; cursor: pointer; }
+  button[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="reader"><div id="aim"></div></div>
+<div id="status">Starting the camera…</div>
+<button id="again" hidden>Scan another</button>
+<script src="quagga.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // --- Streamlit component protocol (as in streamlit-component-lib) -------------------------------------------
+  function send(type, data) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+  }
+  function setHeight() {
+    send("streamlit:setFrameHeight", { height: Math.ceil(document.body.scrollHeight) + 4 });
+  }
+  function setValue(value) {
+    send("streamlit:setComponentValue", { value: value, dataType: "json" });
+  }
+
+  // --- Product codes -------------------------------------------------------------------------------------------
+  // EAN-8, UPC-A (12) and EAN-13 with the right check digit (same rule as src/barcode_scan.py).
+  function validGtin(code) {
+    if (!/^\d+$/.test(code) || [8, 12, 13].indexOf(code.length) < 0) return false;
+    var digits = code.split("").map(Number), check = digits.pop(), total = 0;
+    digits.reverse().forEach(function (d, i) { total += d * (i % 2 === 0 ? 3 : 1); });
+    return (10 - (total % 10)) % 10 === check;
+  }
+  // UPC-E (8 digits) -> UPC-A (12), the form Open Food Facts uses.
+  function upcEtoA(code) {
+    var s = code[0], d = code.slice(1, 7), check = code[7], last = d[5], body;
+    if ("012".indexOf(last) >= 0) body = d.slice(0, 2) + last + "0000" + d.slice(2, 5);
+    else if (last === "3") body = d.slice(0, 3) + "00000" + d.slice(3, 5);
+    else if (last === "4") body = d.slice(0, 4) + "00000" + d[4];
+    else body = d.slice(0, 5) + "0000" + last;
+    return s + body + check;
+  }
+  window.__validGtin = validGtin;  // for the tests
+  window.__upcEtoA = upcEtoA;
+
+  // --- Scanner -------------------------------------------------------------------------------------------------
+  var statusEl = document.getElementById("status");
+  var againEl = document.getElementById("again");
+  var recent = [], done = false;
+  var AIM = "Point the camera at the barcode: it is read by itself.";
+
+  function status(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || "";
+    setHeight();
+  }
+
+  function onDetected(result) {
+    if (done || !result || !result.codeResult) return;
+    var code = String(result.codeResult.code || "").trim(), format = result.codeResult.format || "";
+    if (format === "upc_e" && code.length === 8) code = upcEtoA(code);
+    if (!validGtin(code)) return;
+    recent.push(code);
+    if (recent.length > 5) recent.shift();
+    if (recent.filter(function (c) { return c === code; }).length < 2) return;  // one read is not enough
+    done = true;
+    window.__lastCode = code;  // for the tests
+    setValue({ code: code, format: format, at: Date.now() });
+    status("Read " + code + " ✓", "ok");
+    againEl.hidden = false;
+    Quagga.pause();
+    setHeight();
+  }
+
+  function start() {
+    Quagga.init({
+      inputStream: {
+        type: "LiveStream",
+        target: document.getElementById("reader"),
+        constraints: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }  // back camera
+      },
+      locator: { patchSize: "medium", halfSample: true },
+      locate: true,
+      numOfWorkers: 0,
+      frequency: 10,
+      decoder: { readers: ["ean_reader", "ean_8_reader", "upc_reader", "upc_e_reader"] }
+    }, function (err) {
+      if (err) {
+        var msg = String((err && (err.name || err.message)) || err);
+        status(/NotAllowed|Permission/i.test(msg)
+          ? "Camera access was refused. Allow it in the browser, or upload a photo instead."
+          : "No camera available here (" + msg + "). Upload a photo of the barcode instead.", "error");
+        return;
+      }
+      Quagga.onDetected(onDetected);
+      Quagga.start();
+      status(AIM);
+      var video = document.querySelector("#reader video");
+      if (video) {
+        video.setAttribute("playsinline", "");  // iPhone: play inside the page, not full screen
+        video.muted = true;
+        video.addEventListener("loadedmetadata", setHeight);
+      }
+    });
+  }
+
+  againEl.addEventListener("click", function () {
+    done = false;
+    recent = [];
+    againEl.hidden = true;
+    status(AIM);
+    Quagga.start();
+  });
+
+  if (window.ResizeObserver) new ResizeObserver(setHeight).observe(document.body);
+  send("streamlit:componentReady", { apiVersion: 1 });
+  setHeight();
+  if (typeof Quagga === "undefined") {
+    status("The scanner could not load. Upload a photo of the barcode instead.", "error");
+  } else {
+    start();
+  }
+})();
+</script>
+</body>
+</html>

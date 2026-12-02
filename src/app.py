@@ -13,7 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import altair as alt  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
+import streamlit.components.v1 as components  # noqa: E402
 
+from barcode_scan import valid_gtin  # noqa: E402
 from feedback import read_feedback, save_feedback  # noqa: E402
 from foods import load_foods, same_food  # noqa: E402
 from health import (LABELS, NUTRIENTS, UNITS, annotate_swaps, describe_change, healthier_swaps,  # noqa: E402
@@ -29,6 +31,11 @@ SKIP = "skip"
 BAR_COLOR = "#265743"
 EDITORIAL_STYLES = Path(__file__).with_name("editorial.css")
 INGREDIENT_COLUMNS = [3, 6, 1.8]
+
+# Live camera scanner (src/components/barcode_scanner/index.html): reads a barcode from the video by itself and
+# returns {"code", "format", "at"}.
+barcode_scanner = components.declare_component(
+    "barcode_scanner", path=str(Path(__file__).resolve().parent / "components" / "barcode_scanner"))
 
 st.set_page_config(page_title="Recipe Eco-Score", page_icon="🌱", layout="wide")
 st.html(EDITORIAL_STYLES)
@@ -275,13 +282,21 @@ if "barcode" not in st.session_state:
     st.session_state["barcode"] = ""
 scan_cam, scan_upload = st.columns(2)
 use_camera = scan_cam.toggle("Scan with the camera",
-                             help="Hold the barcode flat and close, so it fills about a third of the picture.")
-shot = scan_cam.camera_input("Photo of the barcode", label_visibility="collapsed") if use_camera else None
+                             help="Point the camera at the barcode: it is read by itself, no photo to take.")
+live = None
+if use_camera:
+    with scan_cam:
+        live = barcode_scanner(key="live-barcode", default=None)
 upload = scan_upload.file_uploader("Or upload a photo of the barcode", type=["jpg", "jpeg", "png", "webp"],
-                                   help="On a phone this can open the back camera, which focuses better.")
-for source in (shot, upload):
-    if source is None:
-        continue
+                                   help="For a photo you already have, or when the camera is not available.")
+if isinstance(live, dict) and live.get("at") != st.session_state.get("last_live"):  # a new read, not a rerun
+    st.session_state["last_live"] = live.get("at")
+    code = str(live.get("code", ""))
+    if valid_gtin(code):  # the scanner checks this too; never trust what comes from the browser
+        st.session_state["barcode"] = code
+        st.session_state["scan_message"] = ("success", f"Barcode read: {code}")
+if upload is not None:
+    source = upload
     source_id = getattr(source, "file_id", None) or hashlib.sha1(source.getvalue()).hexdigest()
     if st.session_state.get("last_scan") != source_id:  # a new photo: read it once, not on every rerun
         st.session_state["last_scan"] = source_id
@@ -302,9 +317,9 @@ for source in (shot, upload):
                 st.session_state["scan_message"] = (
                     "warning", "No barcode found in that photo. Try again closer, flat and in good light, "
                                "or type the number under the barcode.")
-    kind, text = st.session_state.get("scan_message", (None, None))
-    if kind:
-        getattr(st, kind)(text)
+kind, text = st.session_state.get("scan_message", (None, None))
+if kind and (use_camera or upload is not None):
+    getattr(st, kind)(text)
 barcode = st.text_input("Barcode", key="barcode", placeholder="e.g. 5000159484695", max_chars=14)
 if barcode.strip():
     from off_api import get_product
