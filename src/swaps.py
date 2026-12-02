@@ -81,6 +81,7 @@ def suggest_swaps(scored: pd.DataFrame, swaps_df: pd.DataFrame, categories_df: p
     Without it (keyword pipeline, tests) only curated swaps are suggested.
     """
     co2 = categories_df.set_index("category")["co2_kg_per_kg"]
+    cat_code = categories_df.set_index("category")["agribalyse_code"]  # to_code: used by health.annotate_swaps
     out = []
     for _, ing in scored.dropna(subset=["kg_co2e"]).sort_values("kg_co2e", ascending=False).iterrows():
         options = []
@@ -93,6 +94,7 @@ def suggest_swaps(scored: pd.DataFrame, swaps_df: pd.DataFrame, categories_df: p
             if saved > 0:
                 options.append({
                     "line": ing["line"], "from": ing["category"], "to": s["to_category"], "source": "curated",
+                    "to_code": cat_code.get(s["to_category"]) if isinstance(cat_code.get(s["to_category"]), str) else None,
                     "kg_co2e_before": ing["kg_co2e"], "kg_co2e_after": new_kg,
                     "kg_co2e_saved": saved, "reason": s["reason"], "notes": s["notes"],
                 })
@@ -110,7 +112,7 @@ def suggest_swaps(scored: pd.DataFrame, swaps_df: pd.DataFrame, categories_df: p
                     continue
                 options.append({
                     "line": ing["line"], "from": foods.at[code, "name"], "to": foods.at[cand, "name"],
-                    "source": "ai", "kg_co2e_before": ing["kg_co2e"], "kg_co2e_after": new_kg,
+                    "source": "ai", "to_code": cand, "kg_co2e_before": ing["kg_co2e"], "kg_co2e_after": new_kg,
                     "kg_co2e_saved": ing["kg_co2e"] - new_kg,
                     "reason": "A similar food from the same Agribalyse group with a lower footprint",
                     "notes": f"Suggested by the embedding model (similarity {sim:.2f}): check it suits your dish",
