@@ -11,6 +11,7 @@ import pandas as pd  # noqa: E402
 import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 
+from additive_ui import render_additives  # noqa: E402
 from feedback import read_feedback, save_feedback  # noqa: E402
 from foods import load_foods, same_food  # noqa: E402
 from health import (LABELS, NUTRIENTS, UNITS, annotate_swaps, describe_change, healthier_swaps,  # noqa: E402
@@ -18,7 +19,9 @@ from health import (LABELS, NUTRIENTS, UNITS, annotate_swaps, describe_change, h
 from match import AIMatcher, KeywordMatcher, load_categories  # noqa: E402
 from normalize import ingredient_proxy_code  # noqa: E402
 from off_api import get_product  # noqa: E402
+from pesticide_ui import render_pesticide_monitoring  # noqa: E402
 from pipeline import SAMPLE_RECIPE  # noqa: E402
+from recall_ui import render_barcode_recalls, render_spanish_recalls  # noqa: E402
 from recipe_workspace import (MAX_GRAMS, MAX_LINE, MAX_ROWS, MAX_TITLE, comparison, describe_row,  # noqa: E402
                               new_recipe, new_row, parse_ingredient, recipe_options, replace_line, shopping_rows)
 from score import score_recipe  # noqa: E402
@@ -461,6 +464,7 @@ def render_recipe(recipe):
     render_swaps(recipe, suggestions, applied, rows, modified)
     with st.expander("Nutrition and healthier swaps"):
         render_health(counted, foods, nutrients, servings, similar)
+    render_pesticide_monitoring(modified, bool(applied))
     render_feedback("\n".join(row["line"] for row in rows), total, rows)
 
 
@@ -491,6 +495,7 @@ def render_product_details(product, foods):
     nutrition_grade = str(product.get("nutriscore_grade") or "").upper()
     if nutrition_grade in {"A", "B", "C", "D", "E"}:
         st.write(f"Nutri-Score · {nutrition_grade}")
+    render_additives(product)
     if product.get("code") and str(product["code"]).isascii() and str(product["code"]).isdigit():
         st.link_button("Open Food Facts record", f"https://world.openfoodfacts.org/product/{product['code']}")
 
@@ -507,6 +512,8 @@ def lookup_product(code):
 
 
 def render_off(barcode):
+    # Official recalls may exist for barcodes missing from Open Food Facts.
+    render_barcode_recalls(barcode)
     product = lookup_product(barcode)
     if product is None:
         return
@@ -526,6 +533,7 @@ def render_off(barcode):
                     st.warning("Enter a different retail barcode to compare.")
         first, second = st.session_state.get("barcode_to_compare", (None, None))
         if first == barcode:
+            render_barcode_recalls(second)
             another = lookup_product(second)
             if another is not None:
                 render_product_details(another, foods)
@@ -553,7 +561,7 @@ def render_find():
     from scan_ui import render_product_scan, render_recipe_scan
 
     st.header("Find & Scan", anchor=False)
-    modes = ("Search recipes", "Recipe photo", "Product barcode")
+    modes = ("Search recipes", "Recipe photo", "Product barcode", "Spain recalls")
     selected = st.radio("Find & Scan options", modes, horizontal=True, key="find_mode", label_visibility="collapsed",
                         index=modes.index(st.session_state.get("find_last_mode", modes[0])))
     st.session_state.find_last_mode = selected
@@ -561,6 +569,8 @@ def render_find():
         render_discovery(import_recipe)
     elif selected == "Recipe photo":
         render_recipe_scan(import_recipe)
+    elif selected == "Spain recalls":
+        render_spanish_recalls()
     else:
         barcode = render_product_scan()
         if barcode:

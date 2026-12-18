@@ -11,16 +11,28 @@ from scanned supermarket receipts.
 
 | Area | What you can do |
 |---|---|
-| **My Recipe** | Edit ingredient lines, weights, matches and servings. See the footprint and apply or undo individual lower-impact swaps. |
+| **My Recipe** | Edit ingredient lines, weights, matches and servings. See the footprint, apply or undo lower-impact swaps, and browse pesticide monitoring for food groups. |
 | **Browse** | All 790 TheMealDB recipes, scored once with the same pipeline: footprint grade, cost, protein per serving and the best single swap. Filter by protein, footprint, cost, category or vegetarian, and sort by footprint, cost, protein or protein per kg CO₂e. |
 | **Planner** | Choose the number of dinners and people, and set a weekly budget, footprint limit and protein target. An optimiser picks dinners that meet every limit (or says which limit to change, and by how much), compares them with a typical week and builds the shopping list. |
 | **Tracker** | Scan or paste a Spanish supermarket receipt. EcoSwap reads the items, matches them to foods, estimates weights, and adds them to a week-by-week chart of your footprint and spending by food group, with the biggest items and a swap for each. The history stays in your browser. |
-| **Find & Scan** | Search TheMealDB for real dishes, import one in a click, review ingredients from a printed photo, or scan a packaged product’s barcode. |
-| **Shopping List** | Choose the original recipe or the version with swaps, scale quantities, mark items at home or purchased, and download the checklist. |
+| **Find & Scan** | Search TheMealDB for real dishes, import one in a click, review ingredients from a printed photo, scan a barcode for additives and recalls, or browse Spanish food alerts. |
+| **Shopping List** | Choose the original recipe or the version with swaps, scale quantities, mark items at home or purchased, compare packaged products and their additives, and download the checklist. |
 | **My Cookbook** | Save the current recipe, favorite it, and download or restore a cookbook backup with match corrections and swaps. |
+
+### Local food data walkthrough
+
+Start the app with `python -m streamlit run src/app.py`. In **Find & Scan → Product barcode**, enter a code and select **Look up product**.
+
+| What to check | Where to find it |
+|---|---|
+| Packaged-product additives | Use `4335619180512` for Batts Kansas Style BBQ Sauce. The **Food additives** section has shown E260 and E330 for this product. |
+| EFSA monitoring | On **My Recipe**, open **Pesticide monitoring** and choose **Sweet/bell peppers**. The EU-coordinated programme recorded 55 exceedances in 1,180 samples in 2024. |
+| French pesticide recall | Enter `3352397127080` for the published green pepper recall, or turn on **Show official recalls (France)** from the monitoring panel. [RappelConso notice](https://rappel.conso.gouv.fr/fiche-rappel/23505/Interne) |
+| Spanish AESAN alert | Enter `8436611291827` or open **Find & Scan → Spain recalls** and look for the Carrefour chicken notice. AESAN listed lots through L26349. Scan results depend on which notices are on the current first page. [AESAN notice](https://www.aesan.gob.es/alertas/2026_91) |
 
 ### Data and limitations
 
+- **Pesticide monitoring:** My Recipe links selected Agribalyse codes to food groups in the EFSA EU-coordinated monitoring programme (2024). The local snapshot combines the published [sample counts](https://multimedia.efsa.europa.eu/pesticides-report-2024/static/media/EU-MACP-Overview-No-of-samples-per-country-and-food-commodity.419b6bc2545e50d7da61.csv), [exceedance and non-compliance percentages](https://multimedia.efsa.europa.eu/pesticides-report-2024/static/media/EU-MACP-Overview-of-samples-with-quantified-residues-above-MRL-and-non-compliant-Stacked-bar-chart.00227436817903e43413.csv), and [results by pesticide](https://multimedia.efsa.europa.eu/pesticides-report-2024/static/media/EU-MACP-Commodity-summary-of-findings-table-per-commodity.301e720db6122f6c723d.csv). The counts inferred from rounded percentages reconcile with the programme totals. The pesticide table keeps up to five entries per food group, ranked by the number of results above the legal limit, after removing duplicate source rows. Results describe samples tested in the programme. They provide no measurement for a scanned product or an individual ingredient. [EFSA report, section 3](https://doi.org/10.2903/j.efsa.2026.10054)
 - **Prices:** €/kg for every Agribalyse food from the Ministry of Agriculture’s household consumption panel (MAPA,
   *Panel de consumo alimentario en hogares*, national averages for 2025): 1,532 of 1,615 foods. The other 83 foods
   (tofu, quinoa, fresh herbs, beef mince…) use the team’s estimates, labelled as such in `data/curated/prices_es.csv`.
@@ -37,6 +49,9 @@ from scanned supermarket receipts.
   starts empty; download a backup from *Household, goal and backup* to move or keep it.
 - **Recipe search:** try `spegetthi` to see spelling correction. Recipe cards link to TheMealDB and the original source where available. EcoSwap shows an attributed photo when its reuse is confirmed, or a labeled illustration. Enter servings when the source omits them. Set `MEALDB_API_KEY` in Streamlit secrets or as an environment variable for a production supporter key. The default key `1` is for the educational project. [TheMealDB documentation](https://www.themealdb.com/docs_api_guide.php) · [Terms](https://www.themealdb.com/terms_of_use.php)
 - **Recipe photos:** Tesseract reads printed English text on the app server. Crop closely, then review the extracted ingredients and any uncertain text before importing. Handwriting recognition is outside this version’s supported scope.
+- **Official food recalls:** Scan or enter a barcode in Find & Scan to look it up in France's RappelConso register. Check the batch and dates in the official notice. My Recipe → Pesticide monitoring can also show the latest 20 French pesticide notices that mention the selected food group. These national recall notices are independent of EFSA's sample results. [RappelConso open data](https://rappel.conso.gouv.fr/support/open-data)
+- **Spanish recalls:** Find & Scan → Spain recalls shows recent official AESAN food alerts, with product, brand or named supplier, and batch details when reported as labelled text. Barcode scans check exact, explicitly labelled GTIN/EAN values against the same snapshot of up to 20 alerts from the first results page. For older notices, images and full wording, follow the official source. [AESAN alert search](https://www.aesan.gob.es/alertas/buscador-alertas)
+- **Food additives.** EcoSwap uses ingredient lists and additive tags from Open Food Facts and resolves E numbers and typical functions through its additive taxonomy. Product details and the shopping comparison show this information when available. Selected additives have links to EFSA assessments or EU rules. The record describes the published label and supplies no dose per serving. [Open Food Facts documentation](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/) · [EFSA food additives](https://www.efsa.europa.eu/en/topics/topic/food-additives) · [EU rules and conditions of use](https://food.ec.europa.eu/food-safety/food-improvement-agents/additives/database_en)
 - **Product scans:** point the camera at a barcode for live detection. You can also upload a barcode photo or enter its digits manually. Environmental figures come from the reference data linked by Open Food Facts and may be absent. [Open Food Facts documentation](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/)
 - **Shopping prices:** Open Prices shows contributed observations with a date, currency, and location when available. Coverage varies by product and region. [Open Prices data](https://openfoodfacts.github.io/open-prices/guides/data/)
 - **Saves:** recipe drafts, favorites, and shopping status are kept in the current Streamlit session. Download a cookbook JSON file to restore recipes in a later session. Download the shopping list as a text checklist.
@@ -199,6 +214,7 @@ tables) and `data/eval/` (evaluation sets) **are** in git.
 | `data/curated/receipt_terms_es.csv` | Spanish receipt words and abbreviations → Agribalyse food, typical pack weight, or non-food |
 | `data/index/catalog.csv`, `catalog_lines.csv` | every TheMealDB recipe scored (built by `src/catalog.py`): footprint, cost and nutrition per serving, grade, coverage, best swap; and each ingredient line |
 | `data/eval/receipts/` | three receipts in different chains’ layouts and the expected food for each line |
+| `data/curated/pesticide_monitoring_2024.json` | EFSA snapshot for 12 food groups. Contains sample totals, regulatory limit exceedances, non-compliance counts and up to five residues per group ranked by exceedance count. |
 | `data/eval/ingredient_lines.csv` | **test set**: 48 lines with the correct Agribalyse code(s) (`\|`-separated) and a kind: easy, trap, synonym, typo, none. Never tune on it. |
 | `data/eval/dev_lines.csv` | **dev set**: 48 different lines, same format, used to choose models and settings |
 | `data/eval/holdout_lines.csv` | **holdout**: 29 lines written after all choices, labelled before any model ran, run once |
@@ -229,7 +245,11 @@ Notes:
 - `src/load_data.py` loads Agribalyse (Level 1)
 - `src/build_index.py` builds `data/index/foods.csv` from Agribalyse + CIQUAL
 - `src/foods.py` `load_foods()` and `same_food(a, b)`, the near-duplicate rule (calories within 10%)
-- `src/off_api.py` cached Open Food Facts API client (barcode lookup + search)
+- `src/off_api.py` caches Open Food Facts product details, search results and additive names and functions.
+- `src/additive_ui.py` renders label-derived additives and selected links to EU or EFSA sources.
+- `src/pesticide_ui.py` connects the recipe's Agribalyse matches to the EFSA snapshot and French pesticide recall search.
+- `src/recalls.py` looks up official French RappelConso notices. `src/aesan.py` reads recent public Spanish AESAN notices. `src/recall_ui.py` displays results and caches recall lookups for 15 minutes.
+- `tests/test_off.py`, `tests/test_app_workflow.py`, `tests/test_pesticide_monitoring.py`, `tests/test_recalls.py` and `tests/test_aesan.py` cover the additive fields, recipe monitoring and official recall matching.
 - `src/off_validate.py` external validation: OFF products' own Agribalyse links vs our matcher; saves `data/eval/off_pairs.csv`
 - `src/parse.py` `parse_line("200g minced beef")` -> quantity, unit, name, grams
 - `src/match.py` `KeywordMatcher` (baseline) and `AIMatcher` (food embedding model + word overlap); both have `match_food(name) -> (code, score)`

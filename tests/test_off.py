@@ -2,6 +2,7 @@
 import pandas as pd
 
 from match import KeywordMatcher
+import off_api
 from off_api import flatten
 from off_validate import co2_close, product_name, score, select_pairs
 
@@ -19,6 +20,37 @@ def test_flatten_reads_the_agribalyse_link():
 def test_flatten_uses_the_proxy_code_when_there_is_no_direct_one():
     raw = {"ecoscore_data": {"agribalyse": {"agribalyse_proxy_food_code": "20034"}}}
     assert flatten(raw)["agribalyse_code"] == "20034"
+
+
+def test_product_lookup_refreshes_cache_to_get_additive_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr(off_api, "CACHE", tmp_path)
+    old_cache = tmp_path / "product" / "123.json"
+    old_cache.parent.mkdir()
+    old_cache.write_text('{"status": 1, "product": {"code": "123"}}', encoding="utf-8")
+    calls = []
+
+    class Response:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"status": 1, "product": {"code": "123", "additives_tags": ["en:e951"],
+                                             "ingredients_text": "Sweetener (aspartame)"}}
+
+    def get(_url, *, params, **kwargs):
+        calls.append(params["fields"].split(","))
+        return Response()
+
+    monkeypatch.setattr(off_api.requests, "get", get)
+    monkeypatch.setattr(off_api, "_wait", lambda _kind: None)
+    product = off_api.get_product("123")
+    assert product["additives_tags"] == ["en:e951"]
+    assert product["ingredients_text"] == "Sweetener (aspartame)"
+    assert off_api.get_product("123") == product
+    assert len(calls) == 1
+    assert {"additives_tags", "ingredients_text"}.issubset(calls[0])
 
 
 def test_select_pairs_filters(foods):
