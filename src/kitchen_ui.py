@@ -7,6 +7,7 @@ from copy import deepcopy
 import requests
 import streamlit as st
 
+from additive_ui import render_additives
 from kitchen_lists import (
     AISLES, MAX_COOKBOOK_BYTES, MAX_SAVES, SHOPPING_STATUSES, ShoppingItem, build_shopping_list,
     export_cookbook, export_shopping_list, import_cookbook, recipe_key, validate_recipe,
@@ -136,6 +137,8 @@ def _render_products(items: list[ShoppingItem]) -> None:
                     if pack and unit:
                         st.text(f"Pack size: {pack} {unit}")
                     _render_prices(prices)
+                    if detail is not None:
+                        render_additives(detail)
         st.caption("Product information from [Open Food Facts](https://world.openfoodfacts.org/).")
 
 

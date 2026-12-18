@@ -21,9 +21,11 @@ FIELDS = ",".join([
     "ecoscore_data", "product_quantity", "product_quantity_unit",
 ])
 
-# Minimum seconds between network calls: ~100 req/min for products, ~10 req/min for search.
-MIN_INTERVAL = {"product": 0.6, "search": 6.0}
-_last_call = {"product": 0.0, "search": 0.0}
+PRODUCT_FIELDS = FIELDS + ",additives_tags,ingredients_text"
+
+# Minimum seconds between requests, by endpoint.
+MIN_INTERVAL = {"product": 0.6, "search": 6.0, "additives": 1.0}
+_last_call = dict.fromkeys(MIN_INTERVAL, 0.0)
 
 
 def _wait(kind: str) -> None:
@@ -33,12 +35,12 @@ def _wait(kind: str) -> None:
     _last_call[kind] = time.monotonic()
 
 
-def _cached_get(kind: str, key: str, url: str, params: dict) -> dict:
+def _cached_get(kind: str, key: str, url: str, params: dict, *, timeout: int = 30) -> dict:
     path = CACHE / kind / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     _wait(kind)
-    resp = requests.get(url, params=params, headers=HEADERS, timeout=30)
+    resp = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
     if resp.status_code == 404:
         data = {"status": 0, "status_verbose": "product not found"}
     else:
@@ -60,6 +62,8 @@ def flatten(product: dict) -> dict:
         "categories_tags": product.get("categories_tags"),
         "countries_tags": product.get("countries_tags"),
         "nutriscore_grade": product.get("nutriscore_grade"),
+        "additives_tags": product.get("additives_tags"),
+        "ingredients_text": product.get("ingredients_text"),
         "eco_grade": product.get("environmental_score_grade") or product.get("ecoscore_grade"),
         "eco_score": product.get("environmental_score_score") or product.get("ecoscore_score"),
         "product_quantity": product.get("product_quantity"),
@@ -74,10 +78,24 @@ def flatten(product: dict) -> dict:
 def get_product(barcode: str) -> dict | None:
     """Return a flattened product dict, or None if Open Food Facts doesn't know the barcode."""
     barcode = re.sub(r"\D", "", str(barcode))
-    data = _cached_get("product", barcode, f"{BASE}/api/v2/product/{barcode}.json", {"fields": FIELDS})
+    # Include the field set so existing cached product responses acquire new fields.
+    field_key = hashlib.sha256(PRODUCT_FIELDS.encode()).hexdigest()[:12]
+    data = _cached_get("product", f"{barcode}-{field_key}", f"{BASE}/api/v2/product/{barcode}.json",
+                       {"fields": PRODUCT_FIELDS})
     if data.get("status") != 1:
         return None
     return flatten(data["product"])
+
+
+def get_additive_taxonomy(tags: tuple[str, ...]) -> dict:
+    """Fetch English names and typical functions for a batch of canonical additive tags."""
+    key = hashlib.sha256(",".join(tags).encode()).hexdigest()
+    return _cached_get("additives", key, f"{BASE}/api/v2/taxonomy", {
+        "tagtype": "additives",
+        "tags": ",".join(tags),
+        "fields": "name,additives_classes",
+        "lc": "en",
+    }, timeout=5)
 
 
 def search_products(query: str, page_size: int = 20) -> list[dict]:

@@ -1,0 +1,336 @@
+{
+  "Aubergines": {
+    "samples": 860,
+    "above_mrl": 19,
+    "non_compliant": 6,
+    "pesticides": [
+      {
+        "pesticide": "Acetamiprid",
+        "analysed": 776,
+        "above_mrl": 5
+      },
+      {
+        "pesticide": "Flonicamid",
+        "analysed": 609,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Fluopyram",
+        "analysed": 768,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Monocrotophos",
+        "analysed": 768,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Clofentezine",
+        "analysed": 651,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Bananas": {
+    "samples": 835,
+    "above_mrl": 13,
+    "non_compliant": 3,
+    "pesticides": [
+      {
+        "pesticide": "Chlorpyrifos",
+        "analysed": 777,
+        "above_mrl": 8
+      },
+      {
+        "pesticide": "2-Phenylphenol",
+        "analysed": 506,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Azoxystrobin",
+        "analysed": 789,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Bifenthrin",
+        "analysed": 754,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Captan",
+        "analysed": 525,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Bovine fat": {
+    "samples": 939,
+    "above_mrl": 2,
+    "non_compliant": 1,
+    "pesticides": [
+      {
+        "pesticide": "Hexachlorobenzene",
+        "analysed": 498,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Hexachlorocyclohexane, beta-",
+        "analysed": 553,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Broccoli": {
+    "samples": 772,
+    "above_mrl": 17,
+    "non_compliant": 11,
+    "pesticides": [
+      {
+        "pesticide": "Flonicamid",
+        "analysed": 590,
+        "above_mrl": 7
+      },
+      {
+        "pesticide": "Metalaxyl And Metalaxyl-M",
+        "analysed": 680,
+        "above_mrl": 4
+      },
+      {
+        "pesticide": "Fluazifop",
+        "analysed": 478,
+        "above_mrl": 3
+      },
+      {
+        "pesticide": "Tebuconazole",
+        "analysed": 718,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Captan",
+        "analysed": 516,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Chicken eggs": {
+    "samples": 786,
+    "above_mrl": 11,
+    "non_compliant": 2,
+    "pesticides": [
+      {
+        "pesticide": "Copper",
+        "analysed": 305,
+        "above_mrl": 11
+      }
+    ]
+  },
+  "Cultivated fungi": {
+    "samples": 807,
+    "above_mrl": 18,
+    "non_compliant": 10,
+    "pesticides": [
+      {
+        "pesticide": "Cyromazine",
+        "analysed": 619,
+        "above_mrl": 4
+      },
+      {
+        "pesticide": "Mepiquat Chloride",
+        "analysed": 528,
+        "above_mrl": 3
+      },
+      {
+        "pesticide": "Thiamethoxam",
+        "analysed": 723,
+        "above_mrl": 3
+      },
+      {
+        "pesticide": "Dithiocarbamates",
+        "analysed": 554,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Metrafenone",
+        "analysed": 691,
+        "above_mrl": 2
+      }
+    ]
+  },
+  "Grapefruits": {
+    "samples": 816,
+    "above_mrl": 30,
+    "non_compliant": 16,
+    "pesticides": [
+      {
+        "pesticide": "Glufosinate Equivalents",
+        "analysed": 417,
+        "above_mrl": 15
+      },
+      {
+        "pesticide": "Buprofezin",
+        "analysed": 766,
+        "above_mrl": 7
+      },
+      {
+        "pesticide": "Fenbutatin Oxide",
+        "analysed": 558,
+        "above_mrl": 3
+      },
+      {
+        "pesticide": "Imazalil",
+        "analysed": 586,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Chlorpyrifos-Methyl",
+        "analysed": 760,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Melons": {
+    "samples": 776,
+    "above_mrl": 14,
+    "non_compliant": 6,
+    "pesticides": [
+      {
+        "pesticide": "Flonicamid",
+        "analysed": 549,
+        "above_mrl": 5
+      },
+      {
+        "pesticide": "Chlorpyrifos",
+        "analysed": 691,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Thiabendazole",
+        "analysed": 698,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Cyromazine",
+        "analysed": 562,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Fluopyram",
+        "analysed": 699,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Sweet/bell peppers": {
+    "samples": 1180,
+    "above_mrl": 55,
+    "non_compliant": 39,
+    "pesticides": [
+      {
+        "pesticide": "Flonicamid",
+        "analysed": 712,
+        "above_mrl": 12
+      },
+      {
+        "pesticide": "Ethephon",
+        "analysed": 732,
+        "above_mrl": 10
+      },
+      {
+        "pesticide": "Formetanate(Hydrochloride)",
+        "analysed": 734,
+        "above_mrl": 7
+      },
+      {
+        "pesticide": "Acetamiprid",
+        "analysed": 1102,
+        "above_mrl": 4
+      },
+      {
+        "pesticide": "Fenazaquin",
+        "analysed": 1117,
+        "above_mrl": 4
+      }
+    ]
+  },
+  "Table grapes": {
+    "samples": 926,
+    "above_mrl": 40,
+    "non_compliant": 15,
+    "pesticides": [
+      {
+        "pesticide": "Acetamiprid",
+        "analysed": 861,
+        "above_mrl": 8
+      },
+      {
+        "pesticide": "Lambda-cyhalothrin",
+        "analysed": 851,
+        "above_mrl": 5
+      },
+      {
+        "pesticide": "Ethephon",
+        "analysed": 602,
+        "above_mrl": 3
+      },
+      {
+        "pesticide": "Cymoxanil",
+        "analysed": 816,
+        "above_mrl": 2
+      },
+      {
+        "pesticide": "Cypermethrin",
+        "analysed": 814,
+        "above_mrl": 2
+      }
+    ]
+  },
+  "Virgin olive oil": {
+    "samples": 487,
+    "above_mrl": 12,
+    "non_compliant": 4,
+    "pesticides": [
+      {
+        "pesticide": "Chlorpyrifos",
+        "analysed": 458,
+        "above_mrl": 6
+      },
+      {
+        "pesticide": "Phosmet",
+        "analysed": 393,
+        "above_mrl": 4
+      },
+      {
+        "pesticide": "Cypermethrin",
+        "analysed": 412,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Etofenprox",
+        "analysed": 406,
+        "above_mrl": 1
+      }
+    ]
+  },
+  "Wheat": {
+    "samples": 658,
+    "above_mrl": 3,
+    "non_compliant": 0,
+    "pesticides": [
+      {
+        "pesticide": "Chlorpyrifos",
+        "analysed": 566,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Cyfluthrin",
+        "analysed": 555,
+        "above_mrl": 1
+      },
+      {
+        "pesticide": "Pirimiphos-Methyl",
+        "analysed": 572,
+        "above_mrl": 1
+      }
+    ]
+  }
+}

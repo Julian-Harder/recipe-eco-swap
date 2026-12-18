@@ -82,7 +82,9 @@ def test_live_barcode_preserves_manual_lookup_on_reruns(monkeypatch):
     pytest.importorskip("altair")
     from streamlit.testing.v1 import AppTest
 
+    import additive_ui
     import off_api
+    import recall_ui
     import scan_ui
 
     looked_up = []
@@ -90,8 +92,18 @@ def test_live_barcode_preserves_manual_lookup_on_reruns(monkeypatch):
 
     def get_product(code):
         looked_up.append(code)
-        return {"code": code, "product_name": f"Test product {code}"}
+        product = {"code": code, "product_name": f"Test product {code}"}
+        if code == "3017620422003":
+            product.update(additives_tags=["en:e951", "en:e951"], ingredients_text="Sweetener (aspartame)")
+        return product
 
+    def taxonomy(tags):
+        assert tags == ("en:e951",)
+        return {"en:e951": {"name": {"en": "E951 - Aspartame"}, "additives_classes": {"en": "en:sweetener"}}}
+
+    monkeypatch.setattr(additive_ui, "get_additive_taxonomy", taxonomy)
+    monkeypatch.setattr(recall_ui, "_barcode_notices", lambda _barcode: [])
+    monkeypatch.setattr(recall_ui, "_spanish_notices", lambda: ([], 0))
     monkeypatch.setattr(scan_ui, "_live_scanner", lambda **kwargs: camera_event)
     monkeypatch.setattr(off_api, "get_product", get_product)
     app = AppTest.from_file(str(ROOT / "src" / "app.py"), default_timeout=15)
@@ -106,11 +118,14 @@ def test_live_barcode_preserves_manual_lookup_on_reruns(monkeypatch):
     app.run()
     assert not app.exception and looked_up[-1] == "3017620422003"
     assert app.text_input(key="product_scan_manual").value == "3017620422003"
+    assert [row.value for row in app.text if "Aspartame" in row.value] == ["E951 — Aspartame · Sweetener"]
+    assert any("efsa.europa.eu/en/topics/topic/aspartame" in row.value for row in app.markdown)
 
     app.text_input(key="product_scan_manual").set_value("96385074")
     next(button for button in app.button if button.label == "Look up product").click().run()
     app.run()
     assert not app.exception and looked_up[-1] == "96385074"
+    assert any("No additive data available" in row.value for row in app.caption)
     assert app.text_input(key="product_scan_manual").value == "96385074"
 
     camera_event.update(code="3017620422003", at=102)
