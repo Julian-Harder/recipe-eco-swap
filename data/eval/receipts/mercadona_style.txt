@@ -1,0 +1,25 @@
+MERCADONA, S.A.  A-46103834
+C/ MAYOR 12 SANT CUGAT
+TELEFONO: 935 555 555
+18/12/2026 17:45  OP: 123456
+FACTURA SIMPLIFICADA: 2345-011-123456
+Descripción            P. Unit  Importe
+1 LECHE SEMI 6X1L                  5,94
+2 HUEVOS FRESCOS L 12 UDS   2,35   4,70
+1 PECHUGA POLLO FILETES            5,49
+1 CARNE PICADA VACUNO 500G         4,25
+1 PLATANO
+  1,084 kg  1,99 €/kg              2,16
+1 TOMATE TRITURADO 400G            0,65
+1 AOVE HACENDADO 1L                6,95
+1 BOLSA PLASTICO                   0,15
+1 GARBANZO COCIDO 570G             0,89
+1 QUESO RALLADO                    2,10
+1 DETERGENTE LIQUIDO               4,50
+1 SALMON FRESCO                    7,80
+1 YOGUR NATURAL 8X125G             1,60
+1 CERVEZA LATA                     0,58
+TOTAL (€)                         47,71
+TARJETA BANCARIA                  47,71
+IVA BASE IMPONIBLE CUOTA
+4%   20,10   0,80

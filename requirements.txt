@@ -3,6 +3,8 @@ pyarrow
 jupyter
 duckdb
 requests
+scipy
+openpyxl
 sentence-transformers
 streamlit>=1.55,<2
 pytest

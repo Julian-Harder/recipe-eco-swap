@@ -172,3 +172,79 @@ def test_carbonara_chart_has_separate_ranked_rows_and_labels_partial_total(monke
     assert any("(Pecorino proxy)" in option for option in cheese.options)
     cheese.set_value("12827").run()
     assert not app.exception and app.metric[0].value == "2.38 kg CO₂e"
+
+
+def test_browse_plan_and_track(monkeypatch):
+    """The three new pages: open a catalogue recipe, plan a week, add a receipt that is saved in the browser."""
+    pytest.importorskip("streamlit")
+    pytest.importorskip("altair")
+    from streamlit.testing.v1 import AppTest
+
+    import catalog
+    import match
+    import tracker_store
+
+    if not catalog.CATALOG.exists():
+        pytest.skip("data/index/catalog.csv not built")
+
+    def offline_matcher(_foods):
+        raise OSError("Model is covered by the dedicated AI pipeline tests")
+
+    browser = {tracker_store.STORAGE_KEY: json.dumps({"format": "ecoswap-tracker", "version": 1, "household": 2,
+                                                       "goal": 20.0, "entries": []})}
+
+    def fake_store(mode, storage_key, nonce, value=None, **_kwargs):
+        # The browser component: answers a load with the stored text, writes on save.
+        if mode == "save":
+            browser[storage_key] = value
+            return None
+        return {"nonce": nonce, "value": browser.get(storage_key)}
+
+    monkeypatch.setattr(match, "AIMatcher", offline_matcher)
+    monkeypatch.setattr(tracker_store, "_store", fake_store)
+    app = AppTest.from_file(str(ROOT / "src" / "app.py"), default_timeout=30).run()
+
+    def navigate(page):
+        app.session_state["next_page"] = page
+        app.run()
+        assert not app.exception
+
+    def click(label):
+        next(button for button in app.button if button.label == label).click().run()
+        assert not app.exception
+
+    navigate("Browse")
+    app.toggle(key="browse_veg").set_value(True).run()
+    app.slider(key="browse_protein").set_value(20).run()
+    assert not app.exception
+    first = next(button for button in app.button if button.label == "Open in My Recipe")
+    meal_id = first.key.removeprefix("browse-open-")
+    first.click().run()
+    assert not app.exception and app.session_state.recipe["source"]["id"] == meal_id
+    assert app.session_state.current_page == "My Recipe"
+
+    navigate("Planner")
+    app.number_input(key="plan_budget").set_value(30.0)
+    app.number_input(key="plan_co2").set_value(10.0)
+    app.number_input(key="plan_protein").set_value(25.0)
+    click("Plan my week")
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert float(metrics["Estimated cost"].lstrip("€")) <= 30
+    assert float(metrics["Footprint for the week"].split()[0]) <= 10
+    replace = next(button for button in app.button if button.label == "Replace")
+    skipped = replace.key.removeprefix("plan-skip-")
+    replace.click().run()
+    assert not app.exception and skipped not in {b.key.removeprefix("plan-open-") for b in app.button if b.label == "Open"}
+
+    navigate("Tracker")
+    app.run()  # the stored history arrives from the browser
+    assert app.session_state.tracker_history["household"] == 2
+    app.radio(key="receipt_mode").set_value("Paste text").run()
+    receipt = (ROOT / "data" / "eval" / "receipts" / "lidl_style.txt").read_text(encoding="utf-8")
+    app.text_area(key="receipt_text").set_value(receipt).run()
+    click("Read receipt")
+    click("Add to my tracker")
+    assert any("Added 13 foods" in message.value for message in app.success)
+    saved = json.loads(browser[tracker_store.STORAGE_KEY])
+    assert len(saved["entries"]) == 1 and saved["entries"][0]["store"] == "Lidl" and saved["goal"] == 20.0
+    assert any(metric.label == "Footprint per person" for metric in app.metric)

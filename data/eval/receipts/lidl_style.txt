@@ -1,0 +1,25 @@
+LIDL SUPERMERCADOS S.A.U.
+AVDA. DIAGONAL 100 BARCELONA
+NIF A60195278
+                                    EUR
+PLATANOS 1,234 kg x 1,79 EUR/kg  2,21 A
+MANZANA GOLDEN 0,980 kg x 1,99 EUR/kg  1,95 A
+CEBOLLA MALLA 2KG                1,49 A
+PATATAS 3KG                      2,99 A
+LENTEJA PARDINA 1KG              1,85 A
+2 x TOMATE FRITO 400G   0,89     1,78 B
+ARROZ REDONDO 1KG                1,25 A
+ESPAGUETIS 500G                  0,79 A
+PECHUGA PAVO LONCHAS 150G        1,69 B
+QUESO MANCHEGO CURADO 250G       4,29 A
+MANTEQUILLA 250G                 2,59 A
+DESCUENTO LIDL PLUS             -0,50
+CHORIZO EXTRA 225G               2,19 B
+PAPEL HIGIENICO 12 ROLLOS        3,99 C
+AGUA MINERAL 6X1,5L              1,74 A
+-----------------------------------------
+TOTAL                           30,30
+TARJETA                         30,30
+IVA   BASE    CUOTA
+A 4%  18,51   0,74
+Fecha: 15/12/26  Hora: 19:02

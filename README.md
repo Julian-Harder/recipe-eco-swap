@@ -1,7 +1,9 @@
 # EcoSwap · Recipe Eco-Score & Swap Assistant (PAIBS, Group 8)
 
 EcoSwap estimates a recipe’s ingredient footprint using Agribalyse, shows nutrition from CIQUAL, and helps you
-compare swaps, plan your shopping, and save recipes.
+compare swaps, plan your shopping, and save recipes. It also ranks every TheMealDB recipe by footprint, plans a week
+of dinners within your budget, footprint and protein limits, and tracks your household’s food footprint week by week
+from scanned supermarket receipts.
 
 **Live app:** https://recipe-eco-swap-esade.streamlit.app/
 
@@ -10,6 +12,9 @@ compare swaps, plan your shopping, and save recipes.
 | Area | What you can do |
 |---|---|
 | **My Recipe** | Edit ingredient lines, weights, matches and servings. See the footprint, apply or undo lower-impact swaps, and browse pesticide monitoring for food groups. |
+| **Browse** | All 790 TheMealDB recipes, scored once with the same pipeline: footprint grade, cost, protein per serving and the best single swap. Filter by protein, footprint, cost, category or vegetarian, and sort by footprint, cost, protein or protein per kg CO₂e. |
+| **Planner** | Choose the number of dinners and people, and set a weekly budget, footprint limit and protein target. An optimiser picks dinners that meet every limit (or says which limit to change, and by how much), compares them with a typical week and builds the shopping list. |
+| **Tracker** | Scan or paste a Spanish supermarket receipt. EcoSwap reads the items, matches them to foods, estimates weights, and adds them to a week-by-week chart of your footprint and spending by food group, with the biggest items and a swap for each. The history stays in your browser. |
 | **Find & Scan** | Search TheMealDB for real dishes, import one in a click, review ingredients from a printed photo, scan a barcode for additives and recalls, or browse Spanish food alerts. |
 | **Shopping List** | Choose the original recipe or the version with swaps, scale quantities, mark items at home or purchased, compare packaged products and their additives, and download the checklist. |
 | **My Cookbook** | Save the current recipe, favorite it, and download or restore a cookbook backup with match corrections and swaps. |
@@ -28,6 +33,20 @@ Start the app with `python -m streamlit run src/app.py`. In **Find & Scan → Pr
 ### Data and limitations
 
 - **Pesticide monitoring:** My Recipe links selected Agribalyse codes to food groups in the EFSA EU-coordinated monitoring programme (2024). The local snapshot combines the published [sample counts](https://multimedia.efsa.europa.eu/pesticides-report-2024/static/media/EU-MACP-Overview-No-of-samples-per-country-and-food-commodity.419b6bc2545e50d7da61.csv), [exceedance and non-compliance percentages](https://multimedia.efsa.europa.eu/pesticides-report-2024/static/media/EU-MACP-Overview-of-samples-with-quantified-residues-above-MRL-and-non-compliant-Stacked-bar-chart.00227436817903e43413.csv), and [results by pesticide](https://multimedia.efsa.europa.eu/pesticides-report-2024/static/media/EU-MACP-Commodity-summary-of-findings-table-per-commodity.301e720db6122f6c723d.csv). The counts inferred from rounded percentages reconcile with the programme totals. The pesticide table keeps up to five entries per food group, ranked by the number of results above the legal limit, after removing duplicate source rows. Results describe samples tested in the programme. They provide no measurement for a scanned product or an individual ingredient. [EFSA report, section 3](https://doi.org/10.2903/j.efsa.2026.10054)
+- **Prices:** €/kg for every Agribalyse food from the Ministry of Agriculture’s household consumption panel (MAPA,
+  *Panel de consumo alimentario en hogares*, national averages for 2025): 1,532 of 1,615 foods. The other 83 foods
+  (tofu, quinoa, fresh herbs, beef mince…) use the team’s estimates, labelled as such in `data/curated/prices_es.csv`.
+  Costs are averages paid by Spanish households, not one shop’s shelf price. [MAPA panel data](https://www.mapa.gob.es/es/alimentacion/temas/consumo-tendencias/panel-de-consumo-alimentario/series-anuales)
+- **Catalogue and planner:** TheMealDB rarely lists servings, so a serving is estimated as about 400 g, 650 kcal or
+  40 g of protein, whichever gives more servings (2 to 8). The planner only uses main courses where at least 60% of
+  the lines and 80% of the known weight are counted, so a dish whose main ingredient was not matched cannot look like
+  a low-footprint one. Recipe photos are shown only when TheMealDB confirms a Creative Commons licence.
+- **Receipts:** the dictionary in `data/curated/receipt_terms_es.csv` covers about 140 common Spanish receipt words and
+  abbreviations; other lines go to the AI matcher and are marked “check”. Weights come from the till, the pack size on
+  the receipt, the price divided by the food’s average €/kg, or a typical pack, and the review table says which.
+  Receipt photos are read by Tesseract with Spanish language data on the server. Non-food lines are left out.
+- **Tracker storage:** the history is kept in the browser’s local storage, not on a server. Another browser or device
+  starts empty; download a backup from *Household, goal and backup* to move or keep it.
 - **Recipe search:** try `spegetthi` to see spelling correction. Recipe cards link to TheMealDB and the original source where available. EcoSwap shows an attributed photo when its reuse is confirmed, or a labeled illustration. Enter servings when the source omits them. Set `MEALDB_API_KEY` in Streamlit secrets or as an environment variable for a production supporter key. The default key `1` is for the educational project. [TheMealDB documentation](https://www.themealdb.com/docs_api_guide.php) · [Terms](https://www.themealdb.com/terms_of_use.php)
 - **Recipe photos:** Tesseract reads printed English text on the app server. Crop closely, then review the extracted ingredients and any uncertain text before importing. Handwriting recognition is outside this version’s supported scope.
 - **Official food recalls:** Scan or enter a barcode in Find & Scan to look it up in France's RappelConso register. Check the batch and dates in the official notice. My Recipe → Pesticide monitoring can also show the latest 20 French pesticide notices that mention the selected food group. These national recall notices are independent of EFSA's sample results. [RappelConso open data](https://rappel.conso.gouv.fr/support/open-data)
@@ -48,6 +67,7 @@ Start the app with `python -m streamlit run src/app.py`. In **Find & Scan → Pr
 | Dev set, 48 lines (used to choose settings) | 85% (top 5: 100%) | 46% |
 | Test set, 48 lines (no longer blind) | 92% | 27% |
 | Open Food Facts branded products, 460 (external check) | 41% (66% CO2 within ±20% if forced to answer) | 56% |
+| **Receipt lines, 43 on 3 receipts** (`src/evaluate_receipts.py`) | **98%** with the receipt dictionary | 7% (AI matcher alone on Spanish lines) |
 
 On recipe lines the AI clearly wins; on branded product names with Open Food Facts' coarse labels, keyword
 matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
@@ -66,6 +86,10 @@ matching is as good or better (see LOG.md, "Open Food Facts from Stub to Real").
 | Hosting | Real: deployed on Streamlit Community Cloud (19 Nov), checked on 20 Nov |
 | Dish search | Real: TheMealDB search, type correction, source details and one-click import |
 | Nutrition and healthier swaps | Real: CIQUAL nutrients per 100 g, UK traffic lights, swaps with less saturated fat, salt or sugars in the same food group |
+| Prices | Real: MAPA household panel 2025 for 95% of foods; team estimates for the rest, labelled |
+| Recipe catalogue (Browse) | Real: 790 recipes scored by the AI pipeline; servings estimated (TheMealDB gives none) |
+| Week planner | Real: integer programme (SciPy `milp`) over the catalogue, with per-limit diagnosis when no plan exists |
+| Receipt tracker | Real: Tesseract OCR, line parser, Spanish receipt dictionary + AI matcher; history in browser storage. Tested on 3 written receipts, not yet on real photos |
 
 **Done**
 - [x] End-to-end Streamlit app: recipe → matched foods (top-5 dropdown) → CO2e → swaps
@@ -106,8 +130,9 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
-For photo OCR, install Tesseract with English language data (`brew install tesseract` on macOS, or `sudo apt-get
-install tesseract-ocr tesseract-ocr-eng` on Debian/Ubuntu). Community Cloud reads both from `packages.txt`.
+For photo OCR, install Tesseract with English and Spanish language data (`brew install tesseract tesseract-lang` on
+macOS, or `sudo apt-get install tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa` on Debian/Ubuntu). Community Cloud
+reads them from `packages.txt`.
 Live barcode scanning runs in the browser with QuaggaJS. Uploaded barcode photos use OpenCV, installed by the Python requirements.
 
 ## How to run
@@ -124,6 +149,9 @@ python src/compare_matchers.py     # compare models/settings on the dev set (slo
 python src/build_index.py          # only when the raw data changes: rebuilds data/index/foods.csv
 python src/build_nutrients.py      # only when CIQUAL changes: rebuilds data/index/nutrients.csv
 python src/recipe_search.py thai curry   # TheMealDB recipes for a dish, as recipe lines
+python src/catalog.py              # fetch and score every TheMealDB recipe -> data/index/catalog*.csv (~3 min)
+python src/build_prices.py data/raw/mapa_panel_2025.xlsx  # refresh prices from the MAPA panel's yearly file
+python src/evaluate_receipts.py    # receipt dictionary vs the matcher alone on data/eval/receipts/
 ```
 The first run of the AI matcher downloads `jonny9f/food_embeddings` (438 MB) from Hugging Face.
 
@@ -182,6 +210,10 @@ tables) and `data/eval/` (evaluation sets) **are** in git.
 | `data/index/nutrients.csv` | nutrition per 100 g for the same 1,615 foods (kcal, fat, saturated fat, sugars, salt, fibre, protein), from CIQUAL 2025 with 2020 as a fallback; built by `src/build_nutrients.py`. Its kcal match `foods.csv` for every food that has both |
 | `data/curated/categories.csv` | ~40 ingredient categories: Agribalyse code, kg CO2e per kg ("Changement climatique"), synonyms separated by `\|`. Used by the keyword baseline and to attach swaps. |
 | `data/curated/swaps.csv` | hand-curated swaps between categories, with reason, notes and `not_when` (words that make a swap wrong for the dish) |
+| `data/curated/prices_es.csv` | price rules: Agribalyse sub-group + name pattern → €/kg, with the MAPA panel food each price comes from (`src/build_prices.py` copies the numbers from the panel file) |
+| `data/curated/receipt_terms_es.csv` | Spanish receipt words and abbreviations → Agribalyse food, typical pack weight, or non-food |
+| `data/index/catalog.csv`, `catalog_lines.csv` | every TheMealDB recipe scored (built by `src/catalog.py`): footprint, cost and nutrition per serving, grade, coverage, best swap; and each ingredient line |
+| `data/eval/receipts/` | three receipts in different chains’ layouts and the expected food for each line |
 | `data/curated/pesticide_monitoring_2024.json` | EFSA snapshot for 12 food groups. Contains sample totals, regulatory limit exceedances, non-compliance counts and up to five residues per group ranked by exceedance count. |
 | `data/eval/ingredient_lines.csv` | **test set**: 48 lines with the correct Agribalyse code(s) (`\|`-separated) and a kind: easy, trap, synonym, typo, none. Never tune on it. |
 | `data/eval/dev_lines.csv` | **dev set**: 48 different lines, same format, used to choose models and settings |
@@ -240,6 +272,12 @@ Notes:
 - `src/normalize.py` synonyms and typo correction before the AI matcher
 - `src/requirements.txt` slim dependencies for the deployed app
 - `src/evaluate.py` accuracy, misses, top-5 recall and a threshold sweep for each matcher
+- `src/prices.py`, `src/build_prices.py` €/kg for every food from the MAPA panel rules
+- `src/catalog.py` scores the whole TheMealDB catalogue; `src/browse_ui.py` the Browse page
+- `src/planner.py` the week planner (SciPy integer programme, shopping list); `src/planner_ui.py` its page
+- `src/receipts.py` receipt OCR, parsing, dictionary matching and weights; `src/evaluate_receipts.py` its evaluation
+- `src/tracker.py` tracker history, weekly totals, validation; `src/tracker_store.py` + `src/components/local_store/`
+  browser storage; `src/tracker_ui.py` the Tracker page
 - `LOG.md` decision log: what we believed, chose and measured
 
 ## Team workflow

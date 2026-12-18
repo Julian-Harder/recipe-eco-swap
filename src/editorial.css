@@ -32,18 +32,24 @@
 }
 
 .st-key-footprint-metrics,
-.st-key-nutrition-metrics {
+.st-key-nutrition-metrics,
+.st-key-plan-metrics,
+.st-key-tracker-metrics {
     border-block: 1px solid var(--editorial-rule);
     container-type: inline-size;
 }
 
 .st-key-footprint-metrics [data-testid="stColumn"] + [data-testid="stColumn"],
-.st-key-nutrition-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
+.st-key-nutrition-metrics [data-testid="stColumn"] + [data-testid="stColumn"],
+.st-key-plan-metrics [data-testid="stColumn"] + [data-testid="stColumn"],
+.st-key-tracker-metrics [data-testid="stColumn"] + [data-testid="stColumn"] {
     border-inline-start: 1px solid var(--editorial-rule);
 }
 
 .st-key-footprint-metrics [data-testid="stMetric"],
-.st-key-nutrition-metrics [data-testid="stMetric"] {
+.st-key-nutrition-metrics [data-testid="stMetric"],
+.st-key-plan-metrics [data-testid="stMetric"],
+.st-key-tracker-metrics [data-testid="stMetric"] {
     padding: 0.7rem 0.85rem;
 }
 
@@ -267,14 +273,16 @@
         align-self: stretch;
     }
 
-    .st-key-editorial-header [data-baseweb="button-group"] {
+    .st-key-editorial-header [data-baseweb="button-group"],
+    .st-key-editorial-header [data-testid="stButtonGroup"] > div {
         display: grid;
         width: 100%;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.23rem;
     }
 
-    .st-key-editorial-header [data-baseweb="button-group"] button {
+    .st-key-editorial-header [data-baseweb="button-group"] button,
+    .st-key-editorial-header [data-testid="stButtonGroup"] > div > button {
         width: 100%;
         min-width: 0;
         min-height: 2.45rem;
@@ -284,14 +292,16 @@
         padding-inline: 0.15rem;
     }
 
-    .st-key-editorial-header [data-baseweb="button-group"] button p {
+    .st-key-editorial-header [data-baseweb="button-group"] button p,
+    .st-key-editorial-header [data-testid="stButtonGroup"] > div > button p {
         font-size: 0.83rem;
         line-height: 1.15;
     }
 }
 
 @media (max-width: 460px) {
-    .st-key-editorial-header [data-baseweb="button-group"] {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .st-key-editorial-header [data-baseweb="button-group"],
+    .st-key-editorial-header [data-testid="stButtonGroup"] > div {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }

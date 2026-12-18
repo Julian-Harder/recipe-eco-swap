@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pandas numpy pytest requests
+      - run: pip install pandas numpy scipy pytest requests openpyxl
       - run: pytest -m "not slow" -rxs
 
   full-tests:
@@ -39,7 +39,7 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-food-embeddings-v1
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa
       - run: pip install -r src/requirements.txt pytest
       - run: pytest -rs
         env:

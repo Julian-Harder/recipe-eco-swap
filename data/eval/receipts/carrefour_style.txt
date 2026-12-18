@@ -1,0 +1,26 @@
+CARREFOUR MARKET
+SANT CUGAT DEL VALLES
+C.I.F. A-28425270
+FECHA 11-12-2026 HORA 12:31
+ARTICULO                      IMPORTE
+BEB AVENA 1L                    1,35
+TOFU NATURAL 400G               1,99
+GARBANZO COCIDO 400G            0,85
+ESPINACAS 300G                  1,49
+CALABACIN                       1,12
+PIMIENTO ROJO                   1,68
+YOGUR GRIEGO 4X125G             1,79
+HUEVOS CAMPEROS 6 UDS           2,29
+MERLUZA FILETE                  6,90
+  0,512 KG X 13,48 €/KG
+SALMON AHUMADO 100G             3,49
+PAN BARRA                       0,65
+VINO TINTO RIOJA 75CL           4,95
+DETERGENTE ROPA                 6,99
+NUECES 200G                     2,49
+CAFE MOLIDO 250G                2,85
+SUBTOTAL                       40,88
+DESCUENTO CLUB                 -1,00
+TOTAL A PAGAR                  39,88
+VISA ************1234          39,88
+GRACIAS POR SU VISITA
