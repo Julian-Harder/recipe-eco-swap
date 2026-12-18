@@ -4,6 +4,74 @@ Newest entries first. Each entry says what we believed, what we chose, and why.
 
 ---
 
+## 2026-12-18: Browse, Week planner and receipt Tracker: what a chat assistant cannot do
+
+### Why
+A general chat assistant can already estimate the footprint of one recipe or one product from a photo. It cannot
+(1) score 800 recipes with the same factors so they can be ranked and filtered, (2) guarantee that a set of dinners
+stays under a budget, a footprint limit and a protein target at the same time, or (3) remember a household's
+shopping week after week. These three features are where EcoSwap adds value of its own, so we built them.
+
+### Decisions
+1. **Catalogue (Browse).** `src/catalog.py` fetches all of TheMealDB (790 recipes, first-letter search) and runs every
+   recipe through the same pipeline as My Recipe (AI matcher, Agribalyse, CIQUAL, swaps), once, offline; the result is
+   committed (`data/index/catalog.csv`, `catalog_lines.csv`), so the page loads instantly and the figures never change
+   between visits. Grades per serving: A ≤ 0.5, B ≤ 1, C ≤ 2, D ≤ 3.5, E > 3.5 kg CO₂e (our thresholds: A is a pulse
+   or vegetable dish, E a beef or lamb main course).
+2. **Servings are estimated.** TheMealDB gives no servings for any of the 790 recipes. First try (total weight / 400 g)
+   gave 1 serving for "Thai beef stir-fry" (1,200 kcal per serving). Now: the largest of weight / 400 g, kcal / 650
+   and protein / 40 g, between 2 and 8. The protein rule was added because dried lentils weigh little before cooking
+   and "Lentil, dried" has no kcal in CIQUAL, which gave a lentil dish 70 g of protein per serving.
+3. **Coverage by weight, not only by lines.** The first plans were full of dishes such as "Salt Beef and Beans"
+   (0.12 kg CO₂e per serving) whose main ingredient (corned beef) had not been matched: the uncounted line made a
+   meat dish look like a bean dish. Each recipe now stores the share of its known weight (water excluded) that is
+   counted; the planner only uses dinners with ≥ 60% of lines and ≥ 80% of weight counted (396 of 790 recipes;
+   desserts, sides, starters and breakfasts are excluded too). Browse shows every recipe, with the uncounted lines.
+4. **Prices from the Ministry of Agriculture.** We looked for a reliable Spanish price database. Supermarket scrapers
+   (Mercadona's unofficial API, Apify actors, a 2020 Kaggle dump, single-chain Zenodo snapshots) are unofficial,
+   partial or out of date. The MAPA household consumption panel publishes the average price Spanish households paid
+   for about 700 foods; we use the 2025 national averages. `data/curated/prices_es.csv` maps Agribalyse foods to
+   panel foods with rules (sub-group + name pattern, most specific first), and `src/build_prices.py` copies the prices
+   from the panel's Excel file. Result: 1,532 of 1,615 foods priced from the panel; 83 by team estimate, labelled
+   (tofu: the panel's "plant proteins" average is 13.16 €/kg, far above shelf tofu; beef mince: the beef average
+   includes steaks). Open Prices was not needed.
+5. **Planner = integer programme** (`src/planner.py`, SciPy `milp`, no new dependency on Streamlit Cloud beyond scipy):
+   one yes/no per dinner; exactly N dinners; budget, footprint and average protein limits; at most 2 per category;
+   objective lowest footprint, lowest cost or most protein, with fixed tie-breakers so the same request always gives
+   the same plan. Solves in < 0.1 s. When no plan exists it re-solves without each limit and says what it would have
+   to be ("lower the protein target to 30 g or less"). "Replace" re-plans without one dinner.
+6. **Receipts.** Spanish receipts use abbreviations ("PECH. POLLO", "AOVE", "TOMATE TRITURADO 400G"). Our matcher
+   is English and gets **3 of 43** receipt lines right on its own. A dictionary of ~140 Spanish receipt words
+   (`data/curated/receipt_terms_es.csv`, each with its Agribalyse code, typical pack weight, or "non-food") gets
+   **42 of 43** (`src/evaluate_receipts.py`, 3 receipts in Mercadona-, Lidl- and Carrefour-style layouts). Lines it does
+   not know go to the AI matcher and are marked "check" for the user. Weight, in order: weighed at the till, pack size
+   on the line, price ÷ the food's average €/kg, typical pack. OCR (Tesseract, Spanish data) reads "500G" as "5006";
+   a round number followed by 6 is now read as grams. Discounts after SUBTOTAL are not taken off the last item.
+7. **Tracker storage in the browser** (team choice for now): a small component (`src/components/local_store/`) keeps
+   the history in localStorage. Nothing is written until the stored copy has been read and merged, so a slow page
+   cannot erase a history. Backup download/restore is in the page. Household size and a weekly goal per person.
+8. Fixed on the way: the mobile navigation grid no longer applied with Streamlit 1.68 (the button group lost its
+   `data-baseweb` attribute); the CSS now targets `stButtonGroup` too, and shows the 7 pages in 3 columns.
+
+### Checks
+- 291 tests pass, with the AI model (47 new: prices, receipts in three layouts, OCR of a generated photo, tracker
+  history and validation, catalogue, planner limits and diagnosis, and the three pages end to end in AppTest with a
+  fake browser storage). Pages checked in Chrome at 1400 px and 400 px wide.
+- Catalogue: median 88% of lines and 100% of weight counted; grades A 311, B 193, C 136, D 67, E 83.
+- Example plan (5 dinners for 2, €30, 10 kg CO₂e, 30 g protein): 2.0 kg CO₂e and €7.88, against 11.0 kg and €17.25 for
+  five dinners at the catalogue's median.
+
+### Not done yet (for the team)
+- **Check the catalogue by hand:** take 20 random recipes, check the matched foods and servings, write the error rate here.
+- **Real receipts:** photograph 10 receipts from different shops, run them through the Tracker, and add the text and
+  expected foods to `data/eval/receipts/` (the 3 current ones were written by us, so 98% is optimistic).
+- **The benchmark against a chat assistant:** give ChatGPT/Claude the same 30 recipes (or 10 planning requests) 3
+  times each; measure the spread of its CO₂e answers, its error against Agribalyse, and how often its plan breaks a
+  limit. This is the evidence for "why not just ask Claude".
+- Prices are national averages for 2025; refresh with next year's panel file (`src/build_prices.py`).
+
+---
+
 ## 2026-12-02: Live barcode scanning in Find & Scan
 
 ### Decision

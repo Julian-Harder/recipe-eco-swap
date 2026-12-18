@@ -25,7 +25,7 @@ from score import score_recipe  # noqa: E402
 from swaps import load_swaps  # noqa: E402
 
 LOGGER = logging.getLogger(__name__)
-PAGES = ("My Recipe", "Find & Scan", "Shopping List", "My Cookbook")
+PAGES = ("My Recipe", "Browse", "Planner", "Tracker", "Find & Scan", "Shopping List", "My Cookbook")
 BAR_COLOR = "#265743"
 ASSETS = Path(__file__).with_name("assets")
 SKIP = "skip"
@@ -49,6 +49,26 @@ def load_ai():
     except (ImportError, OSError, RuntimeError, ValueError):
         LOGGER.warning("The food embedding model could not start.", exc_info=True)
         return None
+
+
+@st.cache_resource
+def load_prices():
+    from prices import price_table
+
+    return price_table(load_reference()[0])
+
+
+def build_catalogue(progress):
+    """Score every TheMealDB recipe on the server (Browse and Planner, when data/index/catalog.csv is missing)."""
+    from catalog import build_catalog, fetch_all_meals, save_catalog
+    from discovery_ui import _mealdb_key
+
+    foods, categories, swaps, keyword, nutrients = load_reference()
+    reference = {"foods": foods, "categories": categories, "keyword": keyword, "swaps": swaps,
+                 "nutrients": nutrients, "prices": load_prices()}
+    meals = fetch_all_meals(api_key=_mealdb_key() or "1")
+    catalog, lines = build_catalog(meals, load_ai() or keyword, reference, progress)
+    save_catalog(catalog, lines)
 
 
 def candidates_for(name, matcher, keyword):
@@ -153,6 +173,7 @@ def render_hero():
             st.write("Estimate your recipe’s carbon footprint and see which ingredient swaps make a difference.")
             with st.container(horizontal=True):
                 st.button("Find a recipe", type="primary", on_click=go_to, args=("Find & Scan",))
+                st.button("Plan my week", on_click=go_to, args=("Planner",))
                 st.button("Start a blank recipe", type="tertiary", on_click=import_recipe, args=("My recipe", []))
         with photo:
             st.image(str(ASSETS / "hero.webp"), width="stretch")
@@ -594,6 +615,19 @@ def main():
     recipe = st.session_state.recipe
     if page == "My Recipe":
         render_recipe(recipe)
+    elif page == "Browse":
+        from browse_ui import render_browse
+
+        render_browse(import_recipe, build_catalogue)
+    elif page == "Planner":
+        from planner_ui import render_planner
+
+        render_planner(import_recipe, build_catalogue)
+    elif page == "Tracker":
+        from tracker_ui import render_tracker
+
+        foods, categories, swaps, keyword, _ = load_reference()
+        render_tracker((foods, categories, swaps, keyword), load_prices(), load_ai())
     elif page == "Find & Scan":
         render_find()
     elif page == "Shopping List":

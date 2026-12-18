@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!--
+  Browser storage for the footprint tracker (src/tracker_store.py).
+
+  Streamlit runs on the server and forgets everything when the app restarts, so the tracker keeps the user's
+  shopping history in this browser's localStorage instead: nothing is sent to or stored by the team.
+
+  Args from Python: {mode: "load" | "save", storage_key, value (save only), nonce}
+  - load: reply once per nonce with {nonce, value} (value = the stored text, or null)
+  - save: write value under storage_key (no reply, so saving does not rerun the app; errors reply {nonce, error})
+  Uses the plain Streamlit component protocol (as in streamlit-component-lib), so there is no build step.
+-->
+<html lang="en">
+<head><meta charset="utf-8"></head>
+<body style="margin:0">
+<script>
+(function () {
+  "use strict";
+  function send(type, data) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data || {}), "*");
+  }
+  var handled = {};
+  window.addEventListener("message", function (event) {
+    var data = event.data || {};
+    if (data.type !== "streamlit:render") return;
+    var args = data.args || {};
+    if (!args.nonce || handled[args.nonce]) return;
+    handled[args.nonce] = true;
+    var reply = { nonce: args.nonce };
+    try {
+      if (args.mode === "save") {
+        window.localStorage.setItem(args.storage_key, args.value);
+        return;
+      }
+      reply.value = window.localStorage.getItem(args.storage_key);
+    } catch (error) {
+      reply.error = "unavailable";  // private browsing, full or blocked storage
+    }
+    send("streamlit:setComponentValue", { value: reply, dataType: "json" });
+  });
+  send("streamlit:componentReady", { apiVersion: 1 });
+  send("streamlit:setFrameHeight", { height: 0 });
+})();
+</script>
+</body>
+</html>

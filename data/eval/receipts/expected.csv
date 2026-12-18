@@ -1,0 +1,44 @@
+receipt,description,kind,agribalyse_code
+mercadona_style,LECHE SEMI 6X1L,food,19041
+mercadona_style,HUEVOS FRESCOS L 12 UDS,food,22000
+mercadona_style,PECHUGA POLLO FILETES,food,36017
+mercadona_style,CARNE PICADA VACUNO 500G,food,6254
+mercadona_style,PLATANO,food,13005
+mercadona_style,TOMATE TRITURADO 400G,food,20048
+mercadona_style,AOVE HACENDADO 1L,food,17270
+mercadona_style,BOLSA PLASTICO,nonfood,
+mercadona_style,GARBANZO COCIDO 570G,food,20532
+mercadona_style,QUESO RALLADO,food,12118
+mercadona_style,DETERGENTE LIQUIDO,nonfood,
+mercadona_style,SALMON FRESCO,food,26036
+mercadona_style,YOGUR NATURAL 8X125G,food,19593
+mercadona_style,CERVEZA LATA,food,5001
+lidl_style,PLATANOS,food,13005
+lidl_style,MANZANA GOLDEN,food,13039
+lidl_style,CEBOLLA MALLA 2KG,food,20034
+lidl_style,PATATAS 3KG,food,4008
+lidl_style,LENTEJA PARDINA 1KG,food,20504
+lidl_style,TOMATE FRITO 400G,food,11170
+lidl_style,ARROZ REDONDO 1KG,food,9100
+lidl_style,ESPAGUETIS 500G,food,9810
+lidl_style,PECHUGA PAVO LONCHAS 150G,food,28963
+lidl_style,QUESO MANCHEGO CURADO 250G,food,12827
+lidl_style,MANTEQUILLA 250G,food,16400
+lidl_style,CHORIZO EXTRA 225G,food,30316
+lidl_style,PAPEL HIGIENICO 12 ROLLOS,nonfood,
+lidl_style,"AGUA MINERAL 6X1,5L",food,18430
+carrefour_style,BEB AVENA 1L,food,18905
+carrefour_style,TOFU NATURAL 400G,food,20904
+carrefour_style,GARBANZO COCIDO 400G,food,20532
+carrefour_style,ESPINACAS 300G,food,20059
+carrefour_style,CALABACIN,food,20020
+carrefour_style,PIMIENTO ROJO,food,20087
+carrefour_style,YOGUR GRIEGO 4X125G,food,19860
+carrefour_style,HUEVOS CAMPEROS 6 UDS,food,22000
+carrefour_style,MERLUZA FILETE,food,26044
+carrefour_style,SALMON AHUMADO 100G,food,
+carrefour_style,PAN BARRA,food,7001
+carrefour_style,VINO TINTO RIOJA 75CL,food,5214
+carrefour_style,DETERGENTE ROPA,nonfood,
+carrefour_style,NUECES 200G,food,15005
+carrefour_style,CAFE MOLIDO 250G,food,18003

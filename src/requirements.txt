@@ -9,6 +9,7 @@ streamlit>=1.55,<2
 altair
 pandas
 numpy
+scipy  # week planner (src/planner.py)
 requests
 opencv-python-headless>=4.10  # barcode scanner (src/barcode_scan.py)
 Pillow
